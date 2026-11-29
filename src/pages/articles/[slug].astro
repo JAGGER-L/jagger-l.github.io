@@ -1,0 +1,15 @@
+---
+import Layout from '../../layouts/Site.astro';
+import Article from '../../components/Article.astro';
+import { getArticles } from '../../lib/articles.js';
+
+export async function getStaticPaths() {
+  const articles = await getArticles();
+  return articles.map(article => ({ params: { slug: article.slug }, props: { article } }));
+}
+const { article } = Astro.props;
+---
+<Layout page="article" title={article.title} description={article.summary || article.excerpt}
+  image={article.cover} date={article.date}>
+  <Article article={article} />
+</Layout>

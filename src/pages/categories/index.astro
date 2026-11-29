@@ -1,0 +1,53 @@
+---
+import Layout from "../../layouts/Site.astro";
+import { getArticles } from "../../lib/articles.js";
+import { normalize, technicalTitle } from "../../lib/title.js";
+
+const articles = await getArticles();
+const counts = new Map();
+for (const {tags} of articles) {
+  for (const [key,label] of new Map(tags.map(tag => [normalize(tag),tag]))) {
+    const entry = counts.get(key) || {key,label,count:0};
+    entry.count++;
+    counts.set(key,entry);
+  }
+}
+const tags = [{key:"",label:"全部",count:articles.length}, ...[...counts.values()].sort((a,b) =>
+  b.count-a.count || a.label.localeCompare(b.label,"zh-CN")
+)];
+---
+<Layout title="分类" page="categories">
+  <section data-screen="categories" aria-labelledby="jg-category-title">
+    <header class="catalog-head">
+      <h1 id="jg-category-title" tabindex="-1">分类</h1>
+      <span class="catalog-tally" role="status">{articles.length} 篇</span>
+    </header>
+    <div class="catalog-tools" hidden>
+      <div class="catalog-filters"><div class="catalog-tags" role="group" aria-label="按标签筛选">
+        {tags.map(({key,label,count}) => (
+          <button type="button" data-tag={key} aria-pressed={key ? "false":"true"} aria-label={`${label}，${count} 篇`}>
+            {label}<span class="tag-count" aria-hidden="true">{count}</span><b class="surface-wash tag-cover" aria-hidden="true" data-label={label} data-count={count}></b>
+          </button>
+        ))}
+      </div></div>
+    </div>
+    <div class="catalog-grid">
+      {articles.map(article => (
+        <article class="catalog-card" data-card={article.slug} data-tags={JSON.stringify(article.tags.map(normalize))}>
+          <span class="surface-wash" aria-hidden="true"></span>
+          <div class="category-copy">
+            <h2><a data-article-link data-go={article.slug} href={article.url} set:html={technicalTitle(article.title)} /></h2>
+            {(article.summary || article.excerpt) && <p class="category-summary">{article.summary || article.excerpt}</p>}
+          </div>
+          <div class="category-meta">
+            {article.tags.length > 0 && <div class="category-keywords">{article.tags.map(tag => <span>#{tag}</span>)}</div>}
+            <time datetime={article.date}>{article.date.replaceAll("-",".")}</time>
+          </div>
+        </article>
+      ))}
+    </div>
+    <div class="catalog-empty" hidden={articles.length > 0}>
+      <p>还没有公开文章。</p><button type="button" class="textlink" data-reset-filters hidden>清除筛选</button>
+    </div>
+  </section>
+</Layout>

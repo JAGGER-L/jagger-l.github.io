@@ -1,0 +1,14 @@
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  /* On engines without cross-document snapshots, reveal the incoming page directly. */
+  html[data-jg-entry-fallback]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    background: light-dark(#faf7ef,#232420);
+    mask-image: radial-gradient(circle at var(--jg-press-x) var(--jg-press-y),transparent calc(var(--jg-ink-front) - 13px),#000 var(--jg-ink-front));
+    animation: jg-unfold-ink 580ms cubic-bezier(.31,.08,.19,1) both;
+  }
+}

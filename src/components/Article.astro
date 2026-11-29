@@ -1,0 +1,23 @@
+---
+import {technicalTitle} from '../lib/title.js';
+const {article} = Astro.props;
+const [year, month, day] = article.date.split('-');
+---
+<section class="imported-story" data-screen={article.slug} data-date={month + '.' + day}
+  data-iso-date={article.date} data-tags={JSON.stringify(article.tags)}
+  data-summary={article.summary} data-excerpt={article.excerpt} aria-label={article.title}>
+  <header class="read-header">
+    <h1 class="read-title" set:html={technicalTitle(article.title)} />
+    <div class="byline">
+      {article.author} · <time datetime={article.date}>{year} 年 {Number(month)} 月 {Number(day)} 日</time>
+      {article.version && ' · ' + article.version}
+    </div>
+    {article.lead && <p class="lead">{article.lead}</p>}
+  </header>
+  <div class="reader long">
+    <article class="prose" set:html={article.html} />
+  </div>
+  {article.related && <nav class="story-end" aria-label="读完本文">
+    <a class="textlink" href={article.related.url}>{article.related.title}</a>
+  </nav>}
+</section>

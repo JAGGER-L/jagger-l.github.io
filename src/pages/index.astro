@@ -1,0 +1,70 @@
+---
+import Layout from "../layouts/Site.astro";
+import { getArticles } from "../lib/articles.js";
+import { sitePath } from "../lib/paths.js";
+import { technicalTitle } from "../lib/title.js";
+
+const articles = await getArticles();
+const fragmentRoutes = Object.fromEntries(articles.flatMap(article => [
+  ["jg-" + article.slug,article.url],
+  ...(article.explicitAnchors ?? []).map(id => [id,article.url + "#" + encodeURIComponent(id)])
+]));
+const featured = articles.find(article => article.featured) ?? articles[0];
+const recent = articles.filter(article => article !== featured).slice(0,2);
+const showYear = new Set(articles.map(article => article.date.slice(0,4))).size > 1;
+function passage(value, limit) {
+  const text = (value || "").trim().replace(/\s+/gu," ");
+  const characters = Array.from(text);
+  if (characters.length <= limit) return text;
+  const part = characters.slice(0,limit).join("");
+  const stop = [...part.matchAll(/[。！？!?][」』”’]?|\.(?=\s)/gu)].pop();
+  return stop && stop.index > part.length*.48 ? part.slice(0,stop.index+stop[0].length) : part.trimEnd()+"…";
+}
+const opening = featured?.excerpt || featured?.lead || featured?.summary || "";
+const chinese = /\p{Script=Han}/u.test(opening);
+const excerpt = passage(opening,chinese ? 116 : 250);
+const sentences = [...new Intl.Segmenter(chinese ? "zh" : "en",{granularity:"sentence"}).segment(excerpt)].map(s => s.segment);
+let compact = sentences[0] || "";
+if (sentences[1] && (compact+sentences[1]).length <= (chinese ? 54 : 128)) compact += sentences[1];
+const description = featured?.lead || featured?.summary || opening;
+const deck = passage(description,/\p{Script=Han}/u.test(description) ? 66 : 145);
+---
+<Layout title="首页" page="home">
+  <section data-screen="home" aria-label="首页">
+    <script type="application/json" id="jg-fragment-routes" is:inline set:html={JSON.stringify(fragmentRoutes).replace(/</g,"\\u003c")} />
+    {featured ? (
+      <div class="feature" data-feature={featured.slug} data-cover={featured.cover ? "image":"text"} data-no-excerpt={!excerpt || undefined}>
+        <div class="feature-meta">
+          <span class="feature-label">精选</span><span class="feature-rule" aria-hidden="true"></span>
+          <time class="feature-date" datetime={featured.date}>{featured.date.replaceAll("-",".")}</time>
+        </div>
+        <h1 class="hero-title"><a id="jg-cover-title" data-article-link data-go={featured.slug} href={featured.url} set:html={technicalTitle(featured.title)} /></h1>
+        <p class="feature-deck" hidden={!featured.cover || !deck}>{deck}</p>
+        <div class="feature-excerpt" hidden={Boolean(featured.cover) || !excerpt}><p>{compact}<span class="feature-continuation">{excerpt.slice(compact.length)}</span></p></div>
+        <a class="textlink" id="jg-cover-open" data-article-link data-go={featured.slug} href={featured.url}>阅读全文 <span class="arrow" aria-hidden="true">→</span></a>
+        {featured.cover && <figure class="feature-image">
+          <img src={featured.cover} alt={featured.coverAlt || ""} fetchpriority="high" />
+          {featured.coverCaption && <figcaption>{featured.coverCaption}</figcaption>}
+        </figure>}
+      </div>
+    ) : <h1 class="hero-title">文章</h1>}
+    {(recent.length > 0 || !featured) && <section class="archive" id="jg-index" aria-labelledby="jg-archive-title">
+      <div class="archive-head">
+        <div class="archive-heading"><h2 id="jg-archive-title" tabindex="-1">最近更新</h2></div>
+        <a class="textlink browse-all" href={sitePath("categories/")}>浏览全部 →</a>
+      </div>
+      <div data-list="index">
+        {recent.map(article => (
+          <div class="list-row" data-row={article.slug}>
+            <span class="surface-wash" aria-hidden="true"></span>
+            <time class="row-date" datetime={article.date}>{showYear && <span class="row-year">{article.date.slice(0,4)}</span>}{article.date.slice(5).replace("-",".")}</time>
+            <div><h3 class="row-title"><a data-article-link data-go={article.slug} href={article.url} set:html={technicalTitle(article.title)} /></h3>
+              {(article.summary || article.excerpt) && <p class="row-desc">{article.summary || article.excerpt}</p>}
+            </div>
+          </div>
+        ))}
+        {!articles.length && <p class="catalog-empty">还没有公开文章。</p>}
+      </div>
+    </section>}
+  </section>
+</Layout>

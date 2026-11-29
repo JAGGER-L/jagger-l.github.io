@@ -1,0 +1,10 @@
+---
+import Layout from '../layouts/Site.astro';
+import { sitePath } from '../lib/paths.js';
+---
+<Layout page="404" title="页面未找到">
+  <section data-screen="not-found" class="catalog-head">
+    <h1>页面未找到</h1>
+    <a class="textlink" href={sitePath('categories/')}>浏览文章 →</a>
+  </section>
+</Layout>

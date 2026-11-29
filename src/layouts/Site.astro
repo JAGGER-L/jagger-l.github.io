@@ -1,0 +1,81 @@
+---
+import Search from '../components/Search.astro';
+import { sitePath } from '../lib/paths.js';
+import entryScript from '../client/entry.js?raw';
+import '../styles/site.css';
+
+const { title, page, description = 'Jagger 的技术文章与笔记。', image = '', date } = Astro.props;
+const fullTitle = page === 'home' ? 'Jagger · 首页' : title + ' · Jagger';
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const localReview = import.meta.env.DEV || process.env.JAGGER_INCLUDE_SAMPLES === '1';
+const navigation = [
+  { label: '首页', key: 'home', href: sitePath() },
+  { label: '分类', key: 'categories', href: sitePath('categories/') },
+];
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={sitePath('favicon.svg')} type="image/svg+xml" />
+    {(localReview || page === '404') && <meta name="robots" content="noindex, nofollow" />}
+    <meta property="og:site_name" content="Jagger" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:type" content={page === 'article' ? 'article' : 'website'} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {image && <meta property="og:image" content={new URL(image,canonical)} />}
+    {date && <meta property="article:published_time" content={date} />}
+    <script is:inline set:html={entryScript}></script>
+  </head>
+  <body>
+    <div id="jagger-prototype" data-standalone data-base={sitePath()} data-page={page} data-search-design="1">
+      <a class="skip-content" href="#main-content">跳到正文</a>
+      <header class="jg-head">
+        <a class="brand" data-go="home" href={sitePath()} aria-label="Jagger 首页">Jagger</a>
+        <nav class="global" aria-label="主导航">
+          <span class="nav-pages">
+            {navigation.map(({label,key,href}) =>
+              <a data-go={key} href={href} aria-current={page === key ? 'page' : undefined}>
+                <span class="nav-word"><span class="nav-ink">{label}</span><span class="nav-ink nav-echo" aria-hidden="true">{label}</span></span>
+              </a>)}
+          </span>
+          <span class="nav-tools">
+            <button class="search-toggle" id="jg-open-search" type="button" aria-label="搜索文章" title="搜索文章" aria-haspopup="dialog" aria-controls="jg-search-dialog" aria-keyshortcuts="Control+K Meta+K"><span class="search-glyph" aria-hidden="true"></span></button>
+            <button class="appearance" type="button" aria-label="深色外观" aria-pressed="false" title="深色外观"><span aria-hidden="true"></span></button>
+          </span>
+        </nav>
+        <div class="reading-progress" hidden>
+          <div class="progress-track">
+            <svg class="progress-rules" aria-hidden="true" focusable="false">
+              <defs>
+                <path id="jg-chapter-rule"></path>
+                <clipPath id="jg-read-extent"><rect class="read-extent" height="22"></rect></clipPath>
+              </defs>
+              <use href="#jg-chapter-rule"></use>
+              <use class="read-stroke" href="#jg-chapter-rule" clip-path="url(#jg-read-extent)"></use>
+            </svg>
+            <svg class="ink-drop" viewBox="-21 -10 42 20" aria-hidden="true" focusable="false">
+              <defs><linearGradient id="jg-ink-pool" x1="0" y1="0" x2=".35" y2="1">
+                <stop offset="0"></stop><stop offset="1"></stop>
+              </linearGradient></defs>
+              <path fill="url(#jg-ink-pool)"></path>
+            </svg>
+            <input class="progress-seek" type="range" min="0" max="100" step=".1" value="0" aria-label="阅读进度，可拖动或用方向键调整" />
+          </div>
+        </div>
+      </header>
+      <div id="jg-source-tip" class="source-preview" role="tooltip" hidden><span></span><code></code></div>
+      <button type="button" data-source-return hidden>返回引用处 ↑</button>
+      <main id="main-content"><slot /></main>
+      <Search />
+    </div>
+    <script>import '../client/reader.js';</script>
+  </body>
+</html>
