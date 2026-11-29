@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="248" viewBox="0 0 520 248" role="img" aria-labelledby="title desc">
+  <title id="title">一次 KV 块表查询</title>
+  <desc id="desc">每块容纳四个 token。左侧的逻辑块 L0、L1、L2 分别对应右侧的物理块 P7、P2、P5。位置 6 是两侧高亮行从左数第三格。</desc>
+  <style>
+    svg { --paper: #f3f1e8; --ink: #293c36; --muted: #4e6059; --rule: #b0b9ab; --accent: #176654; --tint: #cddfd3; --white: #fffdf6; }
+    text { fill: var(--ink); font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .note { font-size: 15px; fill: var(--muted); }
+    .label, .row-text { font: 19px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+    .label { fill: var(--muted); }
+    .grid { fill: none; stroke: var(--rule); stroke-width: 1; }
+    .highlight { fill: var(--accent); }
+    .selected-row { fill: var(--tint); }
+    .selected-text { fill: var(--white); font-weight: bold; }
+    .link { fill: none; stroke: var(--rule); stroke-width: 2; }
+    .active { fill: none; stroke: var(--accent); stroke-width: 3; }
+  </style>
+  <defs>
+    <g id="grid" class="grid">
+      <rect x=".5" y=".5" width="111" height="35" rx="3"/>
+      <path d="M28 .5v35M56 .5v35M84 .5v35"/>
+    </g>
+    <g id="first" text-anchor="middle" class="row-text">
+      <use href="#grid"/>
+      <text y="24"><tspan x="14">0</tspan><tspan x="42">1</tspan><tspan x="70">2</tspan><tspan x="98">3</tspan></text>
+    </g>
+    <g id="second" text-anchor="middle" class="row-text">
+      <rect width="112" height="36" rx="3" class="selected-row"/>
+      <use href="#grid"/>
+      <rect x="56" width="28" height="36" class="highlight"/>
+      <text y="24"><tspan x="14">4</tspan><tspan x="42">5</tspan><tspan x="70" class="selected-text">6</tspan><tspan x="98">7</tspan></text>
+    </g>
+    <g id="third" text-anchor="middle" class="row-text">
+      <use href="#grid"/>
+      <text x="14" y="24">8</text>
+    </g>
+  </defs>
+  <rect width="520" height="248" rx="9" fill="var(--paper)"/>
+  <text x="18" y="35" class="heading">逻辑块</text>
+  <text x="340" y="35" class="heading">物理块</text>
+  <text x="18" y="58" class="note">按序列位置排列</text>
+  <text x="340" y="58" class="note">按显存块号排列</text>
+  <path d="M172 94C244 94 252 206 330 206M172 206C240 206 262 150 330 150" class="link"/>
+  <path d="M172 150C246 150 250 94 330 94" fill="none" stroke="var(--paper)" stroke-width="9"/>
+  <path d="M172 150C246 150 250 94 330 94" class="active"/>
+  <g fill="var(--accent)"><circle cx="172" cy="150" r="3.7"/><circle cx="330" cy="94" r="3.7"/></g>
+  <g class="label">
+    <text x="18" y="101">L0</text><text x="18" y="157">L1</text><text x="18" y="213">L2</text>
+    <text x="340" y="101">P2</text><text x="340" y="157">P5</text><text x="340" y="213">P7</text>
+  </g>
+  <use href="#first" x="54" y="76"/><use href="#second" x="54" y="132"/><use href="#third" x="54" y="188"/>
+  <use href="#second" x="378" y="76"/><use href="#third" x="378" y="132"/><use href="#first" x="378" y="188"/>
+</svg>
