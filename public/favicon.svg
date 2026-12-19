@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="8" fill="#faf7ef"/>
-  <text x="24" y="35" fill="#262820" font-family="Georgia,serif" font-size="39" text-anchor="middle">J</text>
+  <rect width="48" height="48" rx="12" fill="#0862c8"/>
+  <g fill="#fff">
+    <path d="M22.5 5C21 12 18 18 10 26l12.5-2zm3 4v15L37 26C33 19 30 14 25.5 9Z"/>
+    <path d="M5 29c12.5.6 25-.1 38-1.5-2.6 4-6.1 6-10.7 6.7-3 .4-6.1-.9-8.7-1.9-2.3 1.3-4.5 2.1-7 2.1C12 34.4 8 33 5 29Z"/>
+    <path d="M8 38q8 3 16-.5 8 3.5 16 .5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  </g>
 </svg>
