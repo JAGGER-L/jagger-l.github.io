@@ -1,32 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 400" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500">
   <defs>
-    <linearGradient id="ink">
-      <stop stop-color="#99fbd3" stop-opacity="0"/>
-      <stop offset=".6" stop-color="#99fbd3" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#73d9b8" stop-opacity=".53"/>
-    </linearGradient>
-    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#beeedb" opacity=".25"/>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="5" height="5">
+      <circle cx="2.5" cy="2.5" r="1" />
     </pattern>
-    <path id="wave" d="M150 418C430 408 475 270 605 112S877 81 961 50S1110-76 1190-147" stroke="url(#ink)" stroke-width=".85"/>
-    <g id="band">
-      <use href="#wave"/>
-      <use href="#wave" transform="translate(6 10)"/>
-      <use href="#wave" transform="translate(12 20)"/>
-      <use href="#wave" transform="translate(18 30)"/>
-      <use href="#wave" transform="translate(24 40)"/>
-      <use href="#wave" transform="translate(30 50)"/>
-      <use href="#wave" transform="translate(36 60)"/>
-      <use href="#wave" transform="translate(42 70)"/>
-    </g>
+    <path id="cross" d="M-9 0H9M0-9V9" stroke="black" stroke-width="1.5" />
+    <path id="star" d="M0-24Q3-3 22 0 3 3 0 24-3 3-22 0-3-3 0-24Z" />
   </defs>
-  <path fill="url(#dots)" d="M485 0h635v400H485z"/>
-  <use href="#band" transform="translate(-48 -80)"/>
-  <use href="#band"/>
-  <use href="#band" transform="translate(48 80)"/>
-  <use href="#band" transform="translate(96 160)"/>
-  <use href="#band" transform="translate(144 240)"/>
-  <use href="#band" transform="translate(192 320)"/>
-  <use href="#band" transform="translate(240 400)"/>
-  <use href="#band" transform="translate(288 480)"/>
+  <circle cx="300" cy="244" r="222" fill="url(#dots)" opacity=".48"/>
+  <g transform="rotate(-26 300 249)" fill="none" stroke="black">
+    <ellipse cx="300" cy="249" rx="320" ry="120"/>
+    <ellipse cx="300" cy="249" rx="320" ry="129" opacity=".54"/>
+    <ellipse cx="300" cy="249" rx="320" ry="138" opacity=".28"/>
+  </g>
+  <use href="#cross" x="48" y="46"/><use href="#cross" x="552" y="46"/>
+  <use href="#cross" x="48" y="454"/>
+  <use href="#star" x="93" y="130"/><use href="#star" x="550" y="305"/>
+  <use href="#star" transform="translate(576 280) scale(.47)"/>
 </svg>
