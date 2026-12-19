@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 400" fill="none">
+  <defs>
+    <linearGradient id="ink">
+      <stop stop-color="#99fbd3" stop-opacity="0"/>
+      <stop offset=".6" stop-color="#99fbd3" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#73d9b8" stop-opacity=".53"/>
+    </linearGradient>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#beeedb" opacity=".25"/>
+    </pattern>
+    <path id="wave" d="M150 418C430 408 475 270 605 112S877 81 961 50S1110-76 1190-147" stroke="url(#ink)" stroke-width=".85"/>
+    <g id="band">
+      <use href="#wave"/>
+      <use href="#wave" transform="translate(6 10)"/>
+      <use href="#wave" transform="translate(12 20)"/>
+      <use href="#wave" transform="translate(18 30)"/>
+      <use href="#wave" transform="translate(24 40)"/>
+      <use href="#wave" transform="translate(30 50)"/>
+      <use href="#wave" transform="translate(36 60)"/>
+      <use href="#wave" transform="translate(42 70)"/>
+    </g>
+  </defs>
+  <path fill="url(#dots)" d="M485 0h635v400H485z"/>
+  <use href="#band" transform="translate(-48 -80)"/>
+  <use href="#band"/>
+  <use href="#band" transform="translate(48 80)"/>
+  <use href="#band" transform="translate(96 160)"/>
+  <use href="#band" transform="translate(144 240)"/>
+  <use href="#band" transform="translate(192 320)"/>
+  <use href="#band" transform="translate(240 400)"/>
+  <use href="#band" transform="translate(288 480)"/>
+</svg>
