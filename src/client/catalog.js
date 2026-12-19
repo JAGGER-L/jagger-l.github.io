@@ -346,21 +346,6 @@ function setupSearch(selectedTags) {
   });
 }
 
-const hover = createSurfaceHover();
-const rows = root.querySelector('[data-list="index"]');
-if (rows) hover(rows,"[data-row]");
-const cover = root.querySelector(".feature-image img");
-if (cover) {
-  function fallbackCover() {
-    const feature = cover.closest(".feature");
-    feature.dataset.cover = "text";
-    cover.closest("figure").hidden = true;
-    feature.querySelector(".feature-deck").hidden = true;
-    feature.querySelector(".feature-excerpt").hidden = feature.hasAttribute("data-no-excerpt");
-  }
-  cover.addEventListener("error",fallbackCover,{once:true});
-  if (cover.complete && !cover.naturalWidth) fallbackCover();
-}
 const catalog = root.querySelector('[data-screen="categories"]');
-setupSearch(catalog ? setupCatalog(catalog,hover) : () => []);
+setupSearch(catalog ? setupCatalog(catalog,createSurfaceHover()) : () => []);
 
