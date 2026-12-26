@@ -158,12 +158,15 @@ button {cursor:pointer}
 
 #jagger-prototype .scroll-reveal {display:none}
 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  /* A stationary edge never hides text. Speed changes neither depth nor tint. */
   #jagger-prototype .scroll-reveal {
-    position:sticky;top:0;display:block;height:0;z-index:4;pointer-events:none;overflow-anchor:none;
+    position:fixed;top:0;left:0;display:block;height:24px;z-index:4;opacity:0;
+    pointer-events:none;overflow-anchor:none;user-select:none;
+    --edge-color:light-dark(color-mix(in srgb,var(--paper) 8%,transparent),color-mix(in srgb,var(--paper) 16%,transparent));
+    background:linear-gradient(to bottom,var(--edge-color),transparent);
   }
-  #jagger-prototype .scroll-reveal canvas {display:none}
-  #jagger-prototype .scroll-reveal[data-moving] canvas {
-    display:block;position:absolute;inset-inline:0;top:var(--reveal-top);width:100%;height:var(--reveal-depth);
+  #jagger-prototype .scroll-reveal[data-from="bottom"] {
+    translate:0 -100%;background:linear-gradient(to top,var(--edge-color),transparent);
   }
   #jagger-prototype .toc {z-index:6;background:var(--paper)}
 }

@@ -6,117 +6,96 @@ const viewport = {
   height: () => document.documentElement.clientHeight,
   max: () => Math.max(0,document.scrollingElement.scrollHeight-document.documentElement.clientHeight),
   offset: () => 0,
-  scrollTo: y => window.scrollTo({top:y,behavior:"instant"})
+  scrollTo(y) {
+    window.scrollTo({top:y,behavior:"instant"});
+    // Chapter navigation and progress scrubbing are not reading gestures.
+    this.suspendReveal?.();
+  }
 };
 function pageTop(el) {return window.scrollY+el.getBoundingClientRect().top}
 function passageInset(target) {return Math.max(20,parseFloat(getComputedStyle(target).scrollMarginTop) || 0)}
 
-function setupScrollReveal(view) {
-  const band=document.createElement("div");
-  band.className="scroll-reveal";
-  band.setAttribute("aria-hidden","true");
-  const canvas=document.createElement("canvas"), painter=canvas.getContext("2d");
-  band.append(canvas);
-  const motion=matchMedia("screen and (prefers-reduced-motion:no-preference) and (forced-colors:none)");
-  const exposure=1050, restDelay=135, release=430, samples=[];
-  const rows=96;
-  canvas.width=1; canvas.height=rows;
-  const pixels=painter?.createImageData(1,rows);
-  let paperCSS="";
-  const clamp=t=>Math.max(0,Math.min(1,t));
-  const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
-  let frame=0, previousY=0, direction=0, panel=null, rail=null, railHeight=0;
+function setupScrollReveal(panel,view) {
+  const column = panel.querySelector("article.prose") || panel;
+  const rail = panel.querySelector(".reading-rail");
+  const menu = rail?.querySelector(".mobile-toc");
+  const visual = window.visualViewport;
+  const motion = matchMedia("screen and (prefers-reduced-motion:no-preference) and (forced-colors:none)");
+  const edge = document.createElement("div");
+  edge.className = "scroll-reveal";
+  edge.setAttribute("aria-hidden","true");
+  root.append(edge);
 
-  function clear() {
+  let previousY = Math.max(0,view.top()), frame = 0, railHeight = 0, resumeAt = 0, release;
+  function reset() {
     if (frame) cancelAnimationFrame(frame);
-    frame=0; direction=0; samples.length=0;
-    previousY=Math.max(0,view.top());
-    band.removeAttribute("data-moving");
+    frame = 0;
+    previousY = Math.max(0,view.top());
+    release?.cancel();
   }
-  function drawField(now,depth) {
-    const css=getComputedStyle(root).backgroundColor;
-    if (css!==paperCSS) {
-      painter.fillStyle=css;
-      painter.fillRect(0,0,1,1);
-      const color=painter.getImageData(0,0,1,1).data;
-      for (let k=0;k<pixels.data.length;k+=4) pixels.data.set(color,k);
-      paperCSS=css;
-    }
-    const newest=samples.at(-1);
-    const gain=1-smooth((now-newest.time-restDelay)/release);
-    let near=samples.length-1;
-    for (let ring=0;ring<rows;ring++) {
-      const distance=(ring+.5)*depth/rows;
-      while (near>1 && Math.abs(newest.y-samples[near-1].y)<distance) near--;
-      const a=samples[near], b=samples[near-1];
-      const along=clamp((distance-Math.abs(newest.y-a.y))/Math.max(.001,Math.abs(a.y-b.y)));
-      // A notched wheel may expose a whole strip in one event. Distance still
-      // orders those pixels when their timestamps are practically identical.
-      const fraction=clamp(Math.max((now-a.time+(a.time-b.time)*along)/exposure,distance/168));
-      const feather=smooth((depth-distance)/Math.min(21,depth*.28));
-      const row=direction>0 ? rows-1-ring : ring;
-      pixels.data[row*4+3]=255*gain*feather*.96*(1-smooth((fraction-.38)/.22));
-    }
-    painter.putImageData(pixels,0,0);
+  function suspend() {
+    reset();
+    // A new chapter label can wrap and move the scroll anchor after a jump.
+    resumeAt = performance.now()+105;
   }
-  function resize() {
-    clear();
-    if (!panel) return;
-    const spansText=rail && getComputedStyle(rail).getPropertyValue("--spans-reading-column").trim()==="1";
-    railHeight=spansText ? rail.getBoundingClientRect().height : 0;
-    panel.style.setProperty("--chapter-bar-height",railHeight+"px");
+  function measure() {
+    reset();
+    // Anchor offsets are needed even when motion is disabled.
+    const spansText = rail && getComputedStyle(rail).getPropertyValue("--spans-reading-column").trim()==="1";
+    railHeight = spansText ? rail.getBoundingClientRect().height : 0;
+    if (rail) panel.style.setProperty("--chapter-bar-height",railHeight+"px");
+    const box = column.getBoundingClientRect();
+    edge.style.left = box.left+"px";
+    edge.style.width = box.width+"px";
   }
-  function paint(now) {
-    frame=0;
-    const newest=samples.at(-1);
-    if (!newest || now-newest.time>=restDelay+release || !motion.matches) {clear();return}
-    while (samples.length>2 && now-samples[1].time>=exposure) samples.shift();
-
-    const viewTop=view.offset(), height=view.height(), mast=root.mastheadInset();
-    const railDocked=railHeight && (rail.hasAttribute("data-docked") || rail.getBoundingClientRect().top<=viewTop+mast+1);
-    const top=mast+(railDocked ? railHeight : 0);
-    const bottom=height;
-    const depth=Math.min(216,(bottom-top)*.29,Math.abs(newest.y-samples[0].y));
-    if (depth>0) {
-      const box=band.getBoundingClientRect(), edge=direction>0 ? bottom-depth : top;
-      drawField(now,depth);
-      band.style.setProperty("--reveal-top",viewTop-box.top+edge+"px");
-      band.style.setProperty("--reveal-depth",depth+"px");
-      band.setAttribute("data-moving","");
+  function paint(time) {
+    frame = 0;
+    const y = Math.max(0,view.top()), dy = y-previousY;
+    previousY = y;
+    if (!dy) return;
+    if (Math.abs(dy)>=view.height()*.8) {suspend();return}
+    if (time<resumeAt || document.hidden || (railHeight && menu?.open) || (visual && Math.abs(visual.scale-1)>=.02)) {
+      release?.cancel();
+      return;
     }
-    frame=requestAnimationFrame(paint);
+    const first = visual?.offsetTop || 0;
+    const bottom = first+(visual?.height || view.height());
+    const top = Math.max(first,root.mastheadInset(),railHeight ? rail.getBoundingClientRect().bottom : 0);
+    const entry = dy>0 ? bottom : top;
+    const box = column.getBoundingClientRect();
+    if (bottom-top<48 || entry<box.top || entry>box.bottom) {
+      release?.cancel();
+      return;
+    }
+    const from = dy>0 ? "bottom" : "top";
+    if (edge.dataset.from!==from) edge.dataset.from = from;
+    edge.style.transform = "translateY("+entry+"px)";
+    // Anchor the one fade to the scroll frame, not a later animation start.
+    // No scroll-end timer or additional paint loop is needed.
+    if (!release) {
+      release = edge.animate([{opacity:1},{opacity:0}],{
+        duration:100,easing:"cubic-bezier(.33,.67,.67,1)"
+      });
+    }
+    release.startTime = time;
   }
   function scroll() {
-    if (!panel || !motion.matches || !painter) return;
-    const y=Math.max(0,view.top()), delta=y-previousY;
-    if (!delta) return;
-    if (Math.abs(delta)>=view.height()) {clear();return}
-    const now=performance.now(), sign=Math.sign(delta);
-    if (sign!==direction || !samples.length || now-samples.at(-1).time>=restDelay+release) {
-      samples.length=0;
-      samples.push({y:previousY,time:now-16});
-    }
-    direction=sign; previousY=y;
-    samples.push({y,time:now});
-    if (!frame) frame=requestAnimationFrame(paint);
+    if (!frame && motion.matches && edge.animate) frame = requestAnimationFrame(paint);
   }
-  const size=new ResizeObserver(resize);
-  size.observe(root);
-  for (const target of [root,window]) target.addEventListener("scroll",scroll,{passive:true});
-  window.addEventListener("resize",resize);
-  root.addEventListener("jg-viewport-change",resize);
-  motion.addEventListener("change",clear);
-  document.addEventListener("visibilitychange",clear);
-  return {
-    show(next) {
-      if (rail) size.unobserve(rail);
-      panel=next;
-      rail=panel.querySelector(".reading-rail");
-      if (rail) size.observe(rail);
-      panel.prepend(band);
-      resize();
-    }
-  };
+  const size = new ResizeObserver(measure);
+  for (const node of [root,column,rail]) if (node) size.observe(node);
+  measure();
+  window.addEventListener("scroll",scroll,{passive:true});
+  window.addEventListener("resize",measure);
+  visual?.addEventListener("resize",reset);
+  root.addEventListener("jg-viewport-change",measure);
+  root.addEventListener("toggle",suspend,true);
+  root.querySelector(".appearance").addEventListener("click",suspend);
+  motion.addEventListener("change",reset);
+  document.addEventListener("visibilitychange",reset);
+  window.addEventListener("hashchange",suspend);
+  for (const event of ["pagehide","pageshow"]) window.addEventListener(event,reset);
+  return suspend;
 }
 
 function setupReturningMasthead() {
@@ -938,7 +917,7 @@ if (panel) {
       import("./technical.js").then(({setupTechnicalArticle})=>setupTechnicalArticle(panel));
     }
   }
-  setupScrollReveal(viewport).show(panel);
+  viewport.suspendReveal = setupScrollReveal(panel,viewport);
 }
 root.resetMasthead();
 window.addEventListener("pageshow",()=>root.resetMasthead());
