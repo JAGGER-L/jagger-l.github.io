@@ -1,0 +1,275 @@
+/* Typeset articles keep their own chapter numbers and use the site's paper palette. */
+#jagger-prototype [data-screen][data-date][data-math] {
+  --reading-measure:50rem;
+  --teal:light-dark(#24695e,#94d2c1);
+  --blue:light-dark(#476788,#a1bfd9);
+}
+#jagger-prototype [data-math] .read-header {padding-block:clamp(24px,4vw,50px) 26px}
+#jagger-prototype [data-math] .read-title {font-size:clamp(28px,4vw,44px);line-height:1.36;text-wrap:balance}
+#jagger-prototype [data-math] .byline {margin:12px 0 15px}
+#jagger-prototype [data-math] .lead {font-size:clamp(16px,1.4vw,18px);max-width:42em}
+#jagger-prototype [data-math] .prose {font-size:clamp(16px,1.26vw,17.5px);line-height:1.92;min-width:0}
+#jagger-prototype [data-math] .prose p {font:inherit;margin:0 0 .98em;text-wrap:pretty}
+#jagger-prototype [data-math] .prose [data-chapter-tier=main] {
+  font-size:clamp(1.44rem,2.3vw,1.85rem);letter-spacing:-.02em;margin-bottom:.65em;text-wrap:pretty
+}
+#jagger-prototype [data-screen][data-math] .prose [data-chapter-tier=sub] {
+  margin:1.72em 0 .66em;font-size:1.21em;line-height:1.55;text-wrap:pretty
+}
+#jagger-prototype [data-math] .prose [data-chapter-tier=main]+[data-chapter-tier=sub] {margin-top:.95em}
+#jagger-prototype [data-math] .prose :is(ol,ul) {margin-block:.9em 1.45em}
+#jagger-prototype [data-math] .prose li+li {margin-top:.55em}
+#jagger-prototype [data-math] .prose strong {font-weight:650}
+#jagger-prototype [data-math] .prose :not(pre)>code {
+  font-size:.9em;padding:.08em .3em;background:var(--wash);border-radius:3px
+}
+#jagger-prototype [data-math] .prose blockquote {
+  color:var(--ink);margin:1.5em 0;padding:1em 1.28em;
+  background:color-mix(in srgb,var(--wash) 68%,transparent);border-inline-start:3px solid var(--rust)
+}
+#jagger-prototype [data-math] .prose blockquote strong:first-child {color:var(--rust)}
+#jagger-prototype [data-math] .prose blockquote p:not(:last-child) {margin-bottom:.4em}
+#jagger-prototype [data-math] .prose blockquote :last-child {margin-bottom:0}
+#jagger-prototype [data-math] .prose a[href]:not(.source,.code-ref) {
+  text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--rust) 48%,transparent);
+  text-underline-offset:.21em
+}
+#jagger-prototype [data-math] .prose a[href]:hover {text-decoration-color:currentColor}
+#jagger-prototype [data-math] .prose :is(.equation,.bibliography li,.bib-ref) {
+  scroll-margin-top:calc(max(35px,var(--chapter-bar-height,0px) + 20px) + var(--jg-mast-inset,0px))
+}
+#jagger-prototype [data-math] .prose :is(.equation,.bibliography li,.bib-ref):target {
+  background:color-mix(in srgb,var(--rust) 10%,var(--paper));outline:3px solid transparent
+}
+
+/* A long derivation scrolls within its own row. Its label remains in view. */
+#jagger-prototype [data-math] .katex {font-size:1.1em;line-height:1.25;overflow-wrap:normal}
+#jagger-prototype [data-math] .katex * {box-sizing:content-box}
+#jagger-prototype [data-math] .equation {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45em;align-items:center;
+  padding:.1em 0;margin:1.18em 0 1.4em;break-inside:avoid
+}
+#jagger-prototype [data-math] .math-scroll {
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;min-width:0;padding:.23em .14em .38em
+}
+#jagger-prototype [data-math] .katex-display {
+  width:max-content;min-width:100%;margin:0;font-size:1.06em
+}
+#jagger-prototype [data-math] .katex-display>.katex {white-space:nowrap}
+#jagger-prototype [data-math] .prose a.eq-number[href],
+#jagger-prototype [data-math] .prose a.bib-ref[href],
+#jagger-prototype [data-math] .prose a.bib-return[href] {
+  text-decoration:none;white-space:nowrap;font-variant-numeric:tabular-nums
+}
+#jagger-prototype [data-math] .prose a.eq-number[href] {font:400 .82em/1.6 var(--mono);color:var(--quiet)}
+#jagger-prototype [data-math] .prose a.eq-number[href]:hover {color:var(--rust)}
+#jagger-prototype [data-math] .prose a.bib-ref[href] {
+  font:500 .71em/1 var(--sans);vertical-align:super;margin-inline:.12em
+}
+#jagger-prototype [data-math] .bib-ref::before {content:"["}
+#jagger-prototype [data-math] .bib-ref::after {content:"]"}
+#jagger-prototype [data-math] .prose .bibliography {font-size:.91em;line-height:1.82;padding-left:2.2em}
+#jagger-prototype [data-math] .bibliography li {padding:.55em .2em;overflow-wrap:anywhere}
+#jagger-prototype [data-math] .bibliography li::marker {font-family:var(--mono);color:var(--quiet)}
+#jagger-prototype [data-math] .prose a.bib-return[href] {font:500 .88em var(--mono);padding:.15em .26em}
+#jagger-prototype [data-math] .prose a.bib-return:hover {background:var(--wash)}
+#jagger-prototype [data-math] .bibliography li:target a.bib-return.is-origin {
+  border-radius:3px;background:var(--rust);color:var(--paper)
+}
+
+#jagger-prototype [data-math] .prose .md-table {
+  margin:1.38em 0 1.55em;scrollbar-width:thin;overflow:auto;line-height:1.72;
+  font-size:.91em;overflow-wrap:normal
+}
+#jagger-prototype [data-math] .md-table table {border-top:1px solid var(--ink);font-variant-numeric:tabular-nums}
+#jagger-prototype [data-math] .md-table th {font-weight:600;background:color-mix(in srgb,var(--wash) 78%,transparent)}
+#jagger-prototype [data-math] .md-table :is(td,th) {padding:.65em .8em;vertical-align:middle;word-break:normal}
+#jagger-prototype [data-math] .md-table tr>:first-child {min-width:4.25em}
+#jagger-prototype [data-math] .md-table .katex {white-space:nowrap}
+#jagger-prototype [data-math] .md-table tbody tr:hover {background:color-mix(in srgb,var(--wash) 60%,transparent)}
+#jagger-prototype [data-math] .symbol-table td:nth-child(2) {width:32%}
+#jagger-prototype [data-math] .symbol-table :is(th,td):last-child {white-space:nowrap;text-align:right}
+#jagger-prototype [data-math] .prose .md-figure {
+  margin:1.75em auto 2.05em;padding:1.1em 0 1em;border-block:1px solid var(--line);
+  max-width:100%;break-inside:avoid
+}
+#jagger-prototype [data-math] .prose figcaption {font-size:.86em;line-height:1.72;margin-top:1em}
+#jagger-prototype button.diagram-open {
+  position:relative;display:block;width:100%;padding:0;cursor:zoom-in;color:inherit
+}
+#jagger-prototype .diagram-open img {color-scheme:inherit}
+#jagger-prototype .diagram-open::after {
+  content:"⤢";position:absolute;bottom:-7px;right:0;display:grid;place-items:center;
+  width:28px;height:28px;border-radius:50%;background:var(--wash);color:var(--ink);font:18px/1 var(--sans);opacity:0
+}
+#jagger-prototype .diagram-open:is(:hover,:focus-visible)::after {opacity:1}
+
+#jagger-prototype [data-math] :is(.toc,.mobile-toc) nav.numbered-outline {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;align-content:start
+}
+#jagger-prototype :is(.toc,.mobile-toc) .numbered-outline [data-jump] {
+  --number-gutter:.66rem;grid-column:1/-1;align-content:center;text-wrap:pretty
+}
+#jagger-prototype .numbered-outline .toc-link-text {text-wrap:pretty}
+#jagger-prototype .numbered-outline .outline-part {
+  grid-column:1/-1;font:500 12px/1.6 var(--sans);padding:.85em .5em .4em .75em;
+  margin-top:.65em;border-top:1px solid var(--line);color:var(--teal)
+}
+#jagger-prototype .numbered-outline :is([data-jump="mla-11"],[data-jump="mla-a"],[data-jump="mla-references"]) {
+  border-top:1px solid var(--line);margin-top:.45em
+}
+#jagger-prototype :is(.toc,.mobile-toc) .numbered-outline a.toc-group {grid-column:1}
+#jagger-prototype .toc .numbered-outline [data-jump] {font-size:14px;line-height:1.5;padding-block:.43em}
+#jagger-prototype .toc .numbered-outline [data-toc-tier=sub] {font-size:13px}
+#jagger-prototype [data-math] .toc-title {
+  position:sticky;top:0;z-index:1;background:var(--paper);align-items:center;
+  border-bottom:1px solid var(--line);padding:5px 2px;margin:0 0 .45em
+}
+#jagger-prototype [data-math] button.toc-expand {
+  grid-column:2;display:grid;place-items:center;min-width:32px;min-height:28px;
+  color:var(--quiet);padding:2px 8px
+}
+#jagger-prototype [data-math] .mobile-toc button.toc-expand {min-width:44px;min-height:44px}
+#jagger-prototype button.toc-expand::after {
+  content:"";display:block;width:7px;height:7px;border-right:1.5px solid;border-bottom:1.5px solid;
+  transform:rotate(-45deg)
+}
+#jagger-prototype button.toc-expand[aria-expanded=true]::after {transform:rotate(45deg)}
+#jagger-prototype button.toc-expand:is(:hover,:focus-visible) {background:var(--wash);color:var(--rust);outline-offset:-3px}
+#jagger-prototype button.symbol-toggle {
+  flex:none;order:2;display:flex;align-items:center;gap:.42em;min-height:32px;
+  font:500 13px/1.5 var(--sans);color:var(--rust);padding:.2em .36em
+}
+#jagger-prototype button.symbol-toggle::before {content:"∑";font:500 1.3em/1 Georgia,serif}
+#jagger-prototype .reading-rail button.symbol-toggle {min-height:44px}
+#jagger-prototype button.symbol-toggle:hover {background:var(--wash)}
+
+html:has(:is(.symbol-lookup,.diagram-detail)[open]) {overflow:hidden}
+#jagger-prototype :is(.symbol-lookup,.diagram-detail) {
+  position:fixed;inset:0;margin:auto;width:min(46rem,calc(100vw - 32px));
+  max-width:none;max-height:89dvh;overflow:hidden;padding:0;
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 15px 52px rgb(18 22 14 / .2);font:16px/1.65 var(--sans)
+}
+#jagger-prototype :is(.symbol-lookup,.diagram-detail)::backdrop {background:rgb(21 23 20 / .46)}
+#jagger-prototype .symbol-lookup[open] {display:flex;flex-direction:column;height:min(46rem,84dvh);padding:1em 1.4em}
+#jagger-prototype .symbol-lookup header {display:flex;align-items:center;justify-content:space-between;padding-bottom:.8em}
+#jagger-prototype .symbol-lookup h2 {font:650 1.4em/1.3 var(--serif)}
+#jagger-prototype :is(.symbol-lookup,.diagram-detail) button {color:var(--rust);font:500 14px/1.5 var(--sans)}
+#jagger-prototype .symbol-lookup input {width:100%;border-bottom:1px solid var(--quiet);padding:.6em .1em}
+#jagger-prototype .symbol-lookup input:focus {outline:none;border-color:var(--rust);box-shadow:0 1px var(--rust)}
+#jagger-prototype .symbol-lookup output {padding:.8em .1em;color:var(--quiet);font-size:13px}
+#jagger-prototype .symbol-results {overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin}
+#jagger-prototype .symbol-results a {
+  display:grid;grid-template-columns:minmax(7.8em,27%) minmax(0,1fr) auto;
+  padding:.75em .36em;align-items:center;border-top:1px solid var(--line);gap:.25em .92em;
+  font-size:15px;overflow-wrap:anywhere;outline-offset:-2px
+}
+#jagger-prototype .symbol-results a:is(:focus-visible,:hover) {background:var(--wash)}
+#jagger-prototype .symbol-results a>span:first-child {grid-row:1/3;overflow:auto;scrollbar-width:thin}
+#jagger-prototype .symbol-results a>span:nth-child(3) {grid-column:2;color:var(--quiet);font-size:.92em}
+#jagger-prototype .symbol-results a>span:last-child {
+  grid-column:3;grid-row:1/3;color:var(--rust);font:13px var(--mono);white-space:nowrap
+}
+#jagger-prototype .symbol-results code {font:500 .92em/1.5 var(--mono)}
+#jagger-prototype .diagram-detail[open] {
+  display:flex;flex-direction:column;width:fit-content;max-width:min(98vw,96rem);max-height:94dvh;padding:0 .9em .8em
+}
+#jagger-prototype .diagram-detail button {align-self:end}
+#jagger-prototype .diagram-detail>div {overflow:auto;overscroll-behavior:contain;min-height:0}
+#jagger-prototype .diagram-detail img {display:block;width:clamp(54rem,82vw,75rem);height:auto}
+#jagger-prototype .diagram-detail p {max-width:58em;font:400 14px/1.64 var(--sans);color:var(--quiet);margin-top:.8em}
+
+@media(max-width:720px) {
+  #jagger-prototype [data-math] .prose {line-height:1.87}
+  #jagger-prototype [data-math] .prose blockquote {padding:.8em 1em}
+  #jagger-prototype [data-math] .prose .katex-display {font-size:.95em}
+  #jagger-prototype [data-math] .prose .equation {margin:.85em 0 1em;gap:.32em}
+  #jagger-prototype [data-math] .prose a.eq-number[href] {font-size:.76em}
+  #jagger-prototype [data-math] .prose .equation {display:flex;flex-wrap:wrap;align-items:center;column-gap:.35em;row-gap:0}
+  #jagger-prototype [data-math] .prose .equation .math-scroll {flex:1 1 max-content;max-width:100%}
+  #jagger-prototype [data-math] .prose .equation a.eq-number {margin-inline-start:auto}
+  #jagger-prototype [data-math] .prose .md-table table {width:100%;font-size:.99em}
+  #jagger-prototype [data-math] .prose .md-table :is(td,th) {padding:.54em .55em;min-width:min(5.5em,26vw);max-width:none}
+  #jagger-prototype [data-math] .prose .md-table :is(th,td):is([style*="right"],:first-child,.symbol-table td:last-child) {min-width:3.25em}
+  #jagger-prototype [data-math] .prose .md-table tr:has(>:nth-child(5)) :is(td,th) {white-space:nowrap;min-width:0}
+  #jagger-prototype [data-math] .prose .md-table :is(th,td) .katex {white-space:normal}
+  #jagger-prototype [data-math] .prose .symbol-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #jagger-prototype [data-math] .prose .symbol-table tr {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-block:.48em;border-bottom:1px solid var(--line)}
+  #jagger-prototype [data-math] .prose .symbol-table tr td {padding:.2em .45em;min-width:0;width:auto;border:none;overflow:auto}
+  #jagger-prototype [data-math] .prose .symbol-table tr td:nth-child(1) {grid-column:1;grid-row:1;font-size:1.12em}
+  #jagger-prototype [data-math] .prose .symbol-table tr td:nth-child(4) {grid-column:2;grid-row:1}
+  #jagger-prototype [data-math] .prose .symbol-table tr td:is(:nth-child(2),:nth-child(3)) {grid-column:1/3;white-space:normal;overflow-wrap:anywhere}
+  #jagger-prototype [data-math] .prose .symbol-table tr td:nth-child(3) {color:var(--quiet)}
+  #jagger-prototype [data-math] .prose .md-figure {margin:1.5em auto}
+  #jagger-prototype .diagram-open::after {opacity:1}
+  #jagger-prototype .symbol-lookup[open] {padding:.65em .88em;width:calc(100vw - 18px)}
+  #jagger-prototype .symbol-results a {grid-template-columns:minmax(0,1fr) auto;align-items:start}
+  #jagger-prototype .symbol-results a>span:first-child {grid-row:1}
+  #jagger-prototype .symbol-results a>span:is(:nth-child(2),:nth-child(3)) {grid-column:1/-1}
+  #jagger-prototype .symbol-results a>span:last-child {grid-column:2;grid-row:1}
+}
+@media print {
+  #jagger-prototype [data-math] .reading-rail,#jagger-prototype [data-math] .toc,
+  #jagger-prototype [data-math] .diagram-open::after,#jagger-prototype [data-math] .bib-return {display:none}
+  #jagger-prototype [data-math] .reader.long {display:block}
+  #jagger-prototype [data-math] .prose {font-size:11pt;line-height:1.65}
+  #jagger-prototype [data-math] .katex-display {font-size:.91em}
+  #jagger-prototype [data-math] :is(h2,h3) {break-after:avoid}
+}
+/* Worked examples follow their tables and keep the same units and notation. */
+#jagger-prototype [data-math] .prose .mla-example {
+  padding:1.15em 1.4em 1.25em;margin:1.6em 0 2em;
+  background:color-mix(in srgb,var(--wash) 57%,transparent);
+  border-block:1px solid var(--line);font:15px/1.7 var(--sans);
+  font-variant-numeric:tabular-nums
+}
+#jagger-prototype [data-math] .mla-example figcaption {
+  color:var(--ink);margin:0 0 .85em;font:600 1.14em/1.6 var(--serif)
+}
+#jagger-prototype .mla-example .lab-range {display:flex;gap:1em;align-items:center}
+#jagger-prototype .mla-example input[type=range] {
+  flex:1;border:none;width:100%;min-width:0;height:2rem;cursor:pointer;
+  accent-color:var(--teal);padding:0
+}
+#jagger-prototype .mla-example [data-length] {min-width:3em;text-align:right;color:var(--teal);font:600 1.18em var(--mono)}
+#jagger-prototype .mla-example .bar-line {
+  display:grid;grid-template-columns:2.5em minmax(0,1fr) 5.4em;align-items:center;gap:1em;margin:.33em 0
+}
+#jagger-prototype .mla-example .bar-line b {text-align:right;font:500 .95em var(--mono)}
+#jagger-prototype .mla-example .bar-track {height:1.17em;background:color-mix(in srgb,var(--line) 25%,transparent);display:flex;position:relative}
+#jagger-prototype .mla-example .bar-track i {display:block;height:100%}
+#jagger-prototype .mla-example .lab-key {
+  font-size:.92em;display:flex;flex-wrap:wrap;column-gap:1.25em;margin:.95em 0 .65em
+}
+#jagger-prototype .mla-example .lab-key span::before {content:"";display:inline-block;width:.72em;height:.72em;margin-right:.4em}
+#jagger-prototype .mla-example .bar-track i:nth-child(1) {background:var(--teal)}
+#jagger-prototype .mla-example .bar-track i:nth-child(2) {background:var(--blue)}
+#jagger-prototype .mla-example .bar-track i:nth-child(3) {background:var(--rust)}
+#jagger-prototype .mla-example .lab-key span:nth-child(1)::before {background:var(--teal)}
+#jagger-prototype .mla-example .lab-key span:nth-child(2)::before {background:var(--blue)}
+#jagger-prototype .mla-example .lab-key span:nth-child(3)::before {background:var(--rust)}
+#jagger-prototype .mla-example output {display:block;font-size:.93em;color:var(--quiet);margin-top:1em}
+#jagger-prototype .mla-example .lab-pick {display:flex;align-items:center;gap:.6em;margin-bottom:.8em}
+#jagger-prototype .mla-example .lab-pick button {
+  flex:1;border:1px solid var(--line);border-radius:5px;font:italic 20px/1.25 Georgia,serif;min-height:42px
+}
+#jagger-prototype .mla-example .lab-pick button[aria-pressed=true] {background:var(--teal);color:var(--paper);border-color:var(--teal)}
+#jagger-prototype .mla-example table :is(th,td) {text-align:center}
+#jagger-prototype .mla-example table td {font:400 1em var(--mono)}
+#jagger-prototype .mla-example [data-delta] {display:inline-block;min-width:1.4em;color:var(--quiet)}
+#jagger-prototype .mla-example [data-delta="1"] {color:var(--teal);font-weight:700}
+#jagger-prototype .mla-example [data-delta="-1"] {color:var(--rust);font-weight:700}
+#jagger-prototype .mla-example .lab-facts {margin:.65em 0 1em;font-size:.95em}
+#jagger-prototype .mla-example .lab-deltas .bar-line {grid-template-columns:5em minmax(0,1fr) 7.2em}
+#jagger-prototype .mla-example .lab-deltas .bar-track::after {
+  content:"";position:absolute;left:50%;width:1px;top:-2px;bottom:-2px;background:var(--quiet)
+}
+#jagger-prototype .mla-example .lab-deltas .bar-track i.more {background:var(--rust)}
+@media(max-width:540px){
+  #jagger-prototype [data-math] .prose .mla-example {padding:.9em .7em;font-size:14px}
+  #jagger-prototype .mla-example .bar-line {gap:.36em}
+  #jagger-prototype .mla-example .lab-key {column-gap:.95em}
+  #jagger-prototype .mla-example table :is(th,td) {padding:.55em .25em}
+}
+@media print {#jagger-prototype [data-math] .prose .mla-example {display:none}}

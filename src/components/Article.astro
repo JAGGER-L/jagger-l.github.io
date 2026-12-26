@@ -4,6 +4,7 @@ const {article} = Astro.props;
 const [year, month, day] = article.date.split('-');
 ---
 <section class="imported-story" data-screen={article.slug} data-date={month + '.' + day}
+  data-math={article.math || undefined} data-glossary={article.glossary || undefined}
   data-iso-date={article.date} data-tags={JSON.stringify(article.tags)}
   data-summary={article.summary} data-excerpt={article.excerpt} aria-label={article.title}>
   <header class="read-header">
@@ -17,6 +18,18 @@ const [year, month, day] = article.date.split('-');
   <div class="reader long">
     <article class="prose" set:html={article.html} />
   </div>
+  {article.glossary && (
+    <dialog id="symbol-lookup" class="symbol-lookup" aria-labelledby="symbol-title">
+      <header>
+        <h2 id="symbol-title">符号查询</h2>
+        <form method="dialog"><button type="submit" aria-label="关闭符号查询">关闭</button></form>
+      </header>
+      <input type="search" aria-label="查找符号、含义或代码字段" autocomplete="off"
+        placeholder="搜索符号、含义、代码字段或节号" />
+      <output aria-live="polite"></output>
+      <div class="symbol-results" role="list" aria-label="符号释义"></div>
+    </dialog>
+  )}
   {article.related && <nav class="story-end" aria-label="读完本文">
     <a class="textlink" href={article.related.url}>{article.related.title}</a>
   </nav>}

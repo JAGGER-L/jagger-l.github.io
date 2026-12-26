@@ -5,12 +5,14 @@ import MarkdownIt from 'markdown-it';
 import {parseHTML} from 'linkedom';
 import {parse as parseYaml} from 'yaml';
 import {sitePath} from './paths.js';
+import {mathPlugin, typeset} from './math.js';
 
 const manuscripts = import.meta.glob('../../content/articles/**/*.{md,markdown}', {
   eager: true, query: '?raw', import: 'default',
 });
 const sourceRoot = path.resolve('content/articles');
 const markdown = new MarkdownIt({html: false, linkify: true});
+const mathMarkdown = new MarkdownIt({html: false, linkify: true}).use(mathPlugin);
 const mediaTypes = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.bmp': 'image/bmp',
@@ -30,7 +32,7 @@ function frontmatter(file, raw) {
   try { meta = parseYaml(match[1]) ?? {}; }
   catch (error) { fail(file, error.message); }
   if (typeof meta !== 'object' || Array.isArray(meta)) fail(file, '文章信息应为 YAML 字段。');
-  for (const key of ['draft', 'sample', 'featured']) {
+  for (const key of ['draft', 'sample', 'featured', 'math']) {
     if (meta[key] !== undefined && typeof meta[key] !== 'boolean') fail(file, `${key} 必须为 true 或 false。`);
   }
   return {meta, body: text.slice(match[0].length)};
@@ -67,7 +69,9 @@ function draftArticle(file, meta, body) {
 
   const {document} = parseHTML('<html><body><article></article></body></html>');
   const prose = document.querySelector('article');
-  prose.innerHTML = markdown.render(body);
+  const equations = [];
+  try { prose.innerHTML = (meta.math ? mathMarkdown : markdown).render(body, {equations}); }
+  catch (error) { fail(file, error.message); }
   const firstH1 = prose.querySelector('h1');
   const title = stringField(meta, 'title', file) || firstH1?.textContent.trim();
   if (!title) fail(file, '请提供 Markdown 一级标题或 title 字段。');
@@ -84,13 +88,14 @@ function draftArticle(file, meta, body) {
     slug, url: sitePath('articles/' + encodeURIComponent(slug) + '/'), title, date,
     tags: tagList(meta, file), summary: description || excerpt, excerpt, lead: lead === openingText ? '' : lead,
     author: stringField(meta, 'author', file) || 'Jagger', version: stringField(meta, 'version', file),
-    sample: meta.sample === true, featured: meta.featured === true,
+    featured: meta.featured === true,
+    math: meta.math === true, glossary: stringField(meta, 'glossary', file),
     cover: '', coverAlt: '', coverCaption: '', related: null, text: '', html: '',
   };
-  return {file, meta, article, prose, document, anchors: new Map()};
+  return {file, meta, article, prose, document, equations, anchors: new Map()};
 }
 
-function localMedia(source, relativeName, registry) {
+function localMedia(source, relativeName, registry, image) {
   let actual;
   try { actual = realpathSync(path.resolve(sourceRoot, path.dirname(source), relativeName)); }
   catch { fail(source, `找不到配图或附件 ${relativeName}。`); }
@@ -99,10 +104,23 @@ function localMedia(source, relativeName, registry) {
   const ext = path.extname(actual).toLowerCase();
   if (!mediaTypes[ext]) fail(source, `不支持的附件格式 ${relativeName}。`);
   if (!registry.has(actual)) {
-    const hash = createHash('sha256').update(readFileSync(actual)).digest('hex').slice(0, 20);
-    registry.set(actual, {name: hash + ext, path: actual, mime: mediaTypes[ext]});
+    const bytes = readFileSync(actual);
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 20);
+    const asset = {name: hash + ext, path: actual, mime: mediaTypes[ext]};
+    if (ext === '.svg') {
+      // A reserved aspect ratio keeps deep links stable before lazy diagrams load.
+      const svg = bytes.toString('utf8', 0, 1024).match(/<svg\b[^>]+>/i)?.[0];
+      asset.width = svg?.match(/\bwidth=["'](\d+)["']/i)?.[1];
+      asset.height = svg?.match(/\bheight=["'](\d+)["']/i)?.[1];
+    }
+    registry.set(actual, asset);
   }
-  return sitePath('media/' + registry.get(actual).name);
+  const asset = registry.get(actual);
+  if (image && asset.width && asset.height) {
+    image.setAttribute('width', asset.width);
+    image.setAttribute('height', asset.height);
+  }
+  return sitePath('media/' + asset.name);
 }
 
 function decode(value, source) {
@@ -110,11 +128,11 @@ function decode(value, source) {
   catch { fail(source, `链接编码无效 ${value}。`); }
 }
 
-function imageURL(value, source, assets) {
+function imageURL(value, source, assets, image) {
   if (/^https?:\/\//i.test(value)) return value;
   if (!value || /^(?:[a-z][\w+.-]*:|[\\/])/i.test(value)) fail(source, `图片请用相对文件路径或 https URL：${value}`);
   const [, name, suffix] = /^([^?#]*)([?#].*)?$/.exec(value);
-  return localMedia(source, decode(name, source), assets) + (suffix || '');
+  return localMedia(source, decode(name, source), assets, image) + (suffix || '');
 }
 
 function renderBlocks(record, assets) {
@@ -144,7 +162,7 @@ function renderBlocks(record, assets) {
   }
 
   for (const img of prose.querySelectorAll('img')) {
-    img.setAttribute('src', imageURL(img.getAttribute('src'), file, assets));
+    img.setAttribute('src', imageURL(img.getAttribute('src'), file, assets, img));
     img.setAttribute('loading', 'lazy');
     img.setAttribute('decoding', 'async');
     const caption = img.getAttribute('title') || '';
@@ -203,6 +221,62 @@ function renderBlocks(record, assets) {
   }
 }
 
+function indexTechnicalNotes({file, meta, article, prose, document}) {
+  if (article.glossary) {
+    const start = document.getElementById(article.glossary);
+    if (!start) fail(file, '找不到符号表所在章节 ' + article.glossary);
+    for (let el = start.nextElementSibling; el && el.tagName !== start.tagName; el = el.nextElementSibling) {
+      if (!el.classList.contains('md-table')) continue;
+      for (const row of el.querySelectorAll('tbody tr')) {
+        if (row.children.length !== 4 || !row.lastElementChild.querySelector('a[href^="#"]')) {
+          fail(file, '符号表需要四列，末列应链接到正文。');
+        }
+      }
+      el.classList.add('symbol-table');
+    }
+    if (!prose.querySelector('.symbol-table tbody tr')) fail(file, '符号表缺少条目。');
+  }
+  const references = stringField(meta, 'references', file);
+  if (references) {
+    const list = document.getElementById(references)?.nextElementSibling;
+    if (!list?.matches('ol')) fail(file, '参考文献标题后需要有序列表。');
+    list.classList.add('bibliography');
+    [...list.children].forEach((entry, i) => { entry.id = 'ref-' + (i + 1); });
+    // Give each occurrence a stable return address, including repeated citations.
+    const counts = new Map(), inSection = new Map();
+    for (const cite of prose.querySelectorAll('a[href^="#ref-"]')) {
+      const id = cite.getAttribute('href').slice(1);
+      const entry = document.getElementById(id);
+      if (!entry || entry.parentNode !== list) fail(file, '缺少参考文献 ' + id);
+      const occurrence = (counts.get(id) || 0) + 1;
+      counts.set(id, occurrence);
+      cite.className = 'bib-ref';
+      cite.id = 'cite-' + id.slice(4) + '-' + occurrence;
+      cite.title = entry.querySelector('a')?.textContent || id;
+      cite.setAttribute('aria-label', '文献 ' + id.slice(4) + '，' + cite.title);
+      const back = document.createElement('a');
+      back.className = 'bib-return';
+      back.href = '#' + cite.id;
+      let section = cite.closest('article > *');
+      while (section && !section.hasAttribute('data-chapter')) section = section.previousElementSibling;
+      const location = section?.textContent.trim() || '正文';
+      back.setAttribute('aria-label', '返回“' + location + '”，文献 ' + id.slice(4) + ' 的第 ' + occurrence + ' 处引用');
+      back.title = back.getAttribute('aria-label');
+      const key = id + ':' + location;
+      const local = (inSection.get(key) || 0) + 1;
+      inSection.set(key,local);
+      back.textContent = '↩' + (location.match(/^(?:[A-D]|\d+)\.\d+/)?.[0] || location) + (local > 1 ? '·' + local : '');
+      entry.append(' ', back);
+    }
+  }
+  const ids = new Set();
+  for (const el of prose.querySelectorAll('[id]')) {
+    if (ids.has(el.id)) fail(file, '重复锚点 #' + el.id);
+    ids.add(el.id);
+  }
+  return ids;
+}
+
 function finishArticle(record, files, slugs, assets) {
   const {file, article, prose, meta, document} = record;
   const related = stringField(meta, 'related', file);
@@ -213,6 +287,7 @@ function finishArticle(record, files, slugs, assets) {
     // A later article in a series can still be a draft when its predecessor goes live.
     if (next) article.related = {title: match[1], url: next.article.url};
   }
+  const noteIds = (article.math || article.glossary || meta.references) && indexTechnicalNotes(record);
   for (const link of prose.querySelectorAll('a[href]')) {
     const raw = link.getAttribute('href');
     if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(raw)) {
@@ -236,6 +311,7 @@ function finishArticle(record, files, slugs, assets) {
       continue;
     }
     const id = target.anchors.get(fragment) || fragment;
+    if (noteIds && !name && id && !noteIds.has(id)) fail(file, '找不到文内锚点 #' + id);
     const anchor = id ? '#' + encodeURIComponent(id) : '';
     link.setAttribute('href', (name || query || !anchor ? target.article.url : '') + query + anchor);
     if (!name && /^code-\d+$/.test(fragment) && target.anchors.has(fragment)) {
@@ -247,7 +323,9 @@ function finishArticle(record, files, slugs, assets) {
     }
   }
   article.explicitAnchors = [...prose.querySelectorAll('[data-markdown-anchor]')].map(heading => heading.id);
-  article.html = prose.innerHTML;
+  try { article.html = article.math ? typeset(prose.innerHTML, record.equations) : prose.innerHTML; }
+  catch (error) { fail(file, error.message); }
+  for (const link of prose.querySelectorAll('.bib-return,.bib-ref')) link.remove();
   const passages = [...prose.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,th,td,figcaption,img[alt]')]
     .map(el => (el.matches('img') ? el.getAttribute('alt') : el.textContent).trim());
   article.text = [...new Set([article.lead, ...passages].filter(Boolean))].join('\n');

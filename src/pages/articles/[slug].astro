@@ -2,6 +2,8 @@
 import Layout from '../../layouts/Site.astro';
 import Article from '../../components/Article.astro';
 import { getArticles } from '../../lib/articles.js';
+import 'katex/dist/katex.min.css';
+import '../../styles/technical.css';
 
 export async function getStaticPaths() {
   const articles = await getArticles();

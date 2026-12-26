@@ -274,7 +274,7 @@ function setupReadingPosition(panel) {
   function positionContentsMarker(nav) {
     const link = nav.querySelector('[aria-current="location"]');
     const disclosure = nav.closest("details");
-    if (!link || (disclosure && !disclosure.open) || !nav.offsetWidth) {
+    if (!link || link.hidden || (disclosure && !disclosure.open) || !nav.offsetWidth) {
       nav.removeAttribute("data-has-marker");
       return;
     }
@@ -286,9 +286,11 @@ function setupReadingPosition(panel) {
     const list = nav.closest("aside") || nav;
     if (list.scrollHeight <= list.clientHeight || nav.closest("details:not([open])")) return;
     const link = nav.querySelector('[aria-current="location"]');
-    if (!link) return;
+    if (!link || link.hidden) return;
     const item = link.getBoundingClientRect(), box = list.getBoundingClientRect();
-    const delta = item.top < box.top+5 ? item.top-box.top-5 : Math.max(0,item.bottom-box.bottom+5);
+    const title = list.querySelector(".toc-title");
+    const top = title && getComputedStyle(title).position === "sticky" ? title.getBoundingClientRect().bottom : box.top;
+    const delta = item.top < top+5 ? item.top-top-5 : Math.max(0,item.bottom-box.bottom+5);
     if (Math.abs(delta)>1) list.scrollBy({top:delta,behavior:animate && motion.matches ? "smooth" : "instant"});
   }
   function enableContentsHover(nav) {
@@ -346,6 +348,53 @@ function setupReadingPosition(panel) {
   }
   const body = panel.querySelector(".prose");
   const chapters = [...body.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(heading=>heading.textContent.trim());
+  const numbered = panel.hasAttribute("data-math") && chapters.some(h => /^\d+\.\d+\s/.test(h.textContent));
+  const outlines = new Map();
+  // Use the manuscript's own numbering. Keep links as direct children of nav so
+  // the progress marker and hover highlight still share their offset parent.
+  function groupChapters(nav, items) {
+    nav.classList.add("numbered-outline");
+    const groups = new Map();
+    let head = null;
+    for (const item of items) {
+      if (item.dataset.tocTier === "main") {
+        head = item;
+        groups.set(head, []);
+      } else if (head) {
+        item.id = (nav.closest("details") ? "compact-" : "aside-") + item.dataset.jump;
+        groups.get(head).push(item);
+      }
+    }
+    const toggles = new Map();
+    for (const [chapter, parts] of groups) {
+      if (!parts.length) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "toc-expand";
+      button.setAttribute("aria-controls", parts.map(a=>a.id).join(" "));
+      function expand(open) {
+        button.setAttribute("aria-expanded",String(open));
+        button.setAttribute("aria-label",(open ? "收起" : "展开") + chapter.textContent + "的小节");
+        for (const part of parts) part.hidden = !open;
+      }
+      button.addEventListener("click",()=>{
+        expand(parts[0].hidden);
+        nav.removeAttribute("data-hover-chapter");
+        positionContentsMarker(nav);
+      });
+      chapter.classList.add("toc-group");
+      chapter.after(button);
+      expand(false);
+      toggles.set(chapter.dataset.jump,expand);
+    }
+    let previous;
+    outlines.set(nav,id=>{
+      if (id === previous) return;
+      toggles.get(previous)?.(false);
+      toggles.get(id)?.(true);
+      previous = id;
+    });
+  }
   const level = Math.min(...chapters.map(heading=>Number(heading.tagName.slice(1))));
   for (const [index,heading] of chapters.entries()) {
     const depth=Number(heading.tagName.slice(1))-level;
@@ -378,7 +427,7 @@ function setupReadingPosition(panel) {
         link.href = "#"+encodeURIComponent(heading.id);
         link.dataset.jump = heading.id;
         link.dataset.tocTier = heading.dataset.chapterTier;
-        if (link.dataset.tocTier === "main") link.dataset.ordinal = String(++ordinal).padStart(2,"0");
+        if (!numbered && link.dataset.tocTier === "main") link.dataset.ordinal = String(++ordinal).padStart(2,"0");
         const title = document.createElement("span");
         title.className = "toc-link-text"; title.textContent = heading.textContent.trim();
         link.append(title);
@@ -386,6 +435,7 @@ function setupReadingPosition(panel) {
         return link;
       });
       nav.replaceChildren(...items);
+      if (numbered) groupChapters(nav,items);
       links.push(...items);
     }
     summary = reader.querySelector(".mobile-toc summary");
@@ -465,7 +515,7 @@ function setupReadingPosition(panel) {
         current = chapters[index];
       }
     }
-    const prefix = docked && current ? "当前章节" : "目录";
+    const prefix = docked && current && !numbered ? "当前章节" : "目录";
     if (label && label.textContent !== prefix) label.textContent = prefix;
     if (active === current) {
       if (layoutChanged) navs.forEach(positionContentsMarker);
@@ -488,10 +538,11 @@ function setupReadingPosition(panel) {
       else a.removeAttribute("aria-current");
     }
     for (const nav of navs) {
+      outlines.get(nav)?.(main?.id);
       positionContentsMarker(nav);
       keepContentsLinkInView(nav,!!previous);
     }
-    if (current) label.dataset.sectionNumber = String(chapters.indexOf(current)+1).padStart(2,"0");
+    if (current && !numbered) label.dataset.sectionNumber = String(chapters.indexOf(current)+1).padStart(2,"0");
     else delete label.dataset.sectionNumber;
     name.textContent = current?.textContent.trim() || "";
     nameMotion?.cancel();
@@ -544,7 +595,7 @@ function setupReadingPosition(panel) {
   window.addEventListener("scroll",schedule,{passive:true});
   root.addEventListener("scroll",schedule,{passive:true});
   root.addEventListener("jg-viewport-change",remeasure);
-  root.addEventListener("jg-masthead-change",schedule);
+  root.addEventListener("jg-masthead-change",()=>pinned ? remeasure() : schedule());
   window.addEventListener("resize",remeasure);
   const sizes = new ResizeObserver(remeasure);
   for (const el of [root,progress,...root.querySelectorAll(".read-header,.reader,.prose,.mobile-toc")]) sizes.observe(el);
@@ -658,13 +709,20 @@ function setupArticleLinks(panel) {
   }
   root.addEventListener("click",event=>{
     if (event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link=event.target.closest(".mobile-toc a[href],.toc a[href],.prose a[href]");
+    const link=event.target.closest(".mobile-toc a[href],.toc a[href],.prose a[href],.symbol-results a[href]");
     if (!link || link.hasAttribute("download") || (link.target && link.target!=="_self")) return;
     const url=new URL(link.href);
     if (url.origin!==location.origin || url.pathname!==location.pathname || url.search!==location.search) return;
     const heading=localAnchor(url.hash);
-    if (!heading?.hasAttribute("data-chapter")) return;
+    if (!heading?.hasAttribute("data-chapter")) {
+      if (heading && panel.contains(heading)) {
+        cancelChapterScroll();
+        root.readingPosition.select(null);
+      }
+      return;
+    }
     event.preventDefault();
+    link.closest("dialog")?.close();
     const details=link.closest("details");
     if (details) details.open=false;
     goToChapter(heading);
@@ -793,7 +851,8 @@ function setupArticleLinks(panel) {
     const target=localAnchor(location.hash);
     if (!target || !panel.contains(target)) return;
     if (target.hasAttribute("data-chapter")) goToChapter(target,true);
-    else if (target.matches(".code-frame,pre")) {
+    else if (target.matches(".code-frame,pre,.equation,.bibliography li,.bib-ref")) {
+      root.readingPosition.select(null);
       root.prepareMasthead(pageTop(target)-passageInset(target));
       navigationViewport.scrollTo(Math.max(0,pageTop(target)-passageInset(target)));
       root.readingPosition.pin(target);
@@ -875,6 +934,9 @@ if (panel) {
     setupReadingPosition(panel);
     setupArticleLinks(panel);
     setupCodeCopy();
+    if (panel.hasAttribute("data-math") || panel.dataset.glossary) {
+      import("./technical.js").then(({setupTechnicalArticle})=>setupTechnicalArticle(panel));
+    }
   }
   setupScrollReveal(viewport).show(panel);
 }

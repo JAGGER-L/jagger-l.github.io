@@ -2,7 +2,9 @@
 const quantity = /[+−-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[零〇一二两三四五六七八九十百千万]+/u;
 const unit = /纳秒|微秒|毫秒|分钟|小时|秒|字节|比特|[个篇本章节页轮条次组步种项张份层核倍位]|(?:[KMGTPE]i?[Bb]|[kMGT]?Hz|[munpμµ]?s|tokens?)(?:\/s)?(?![a-z\d_])|[%％]/iu;
 const identifier = /[a-z\d_]+(?:[-.:/][a-z\d_]+)*(?:\(\)|\+\+|#)?/iu;
-const titleTerms = new RegExp(`(?:${quantity.source})[ \\u00a0\\u202f]*(?:${unit.source})|${identifier.source}|\\p{Script=Han}[的地得]`, "giu");
+// Keep short parallel phrases together when a title wraps after a technical term.
+const parallel = /\p{Script=Han}{2,6}(?=与)|与\p{Script=Han}{2,6}(?=$)/u;
+const titleTerms = new RegExp(`(?:${quantity.source})[ \\u00a0\\u202f]*(?:${unit.source})|${identifier.source}|${parallel.source}|\\p{Script=Han}[的地得]`, "giu");
 const breakIdentifier = /(?<=[_./:-])(?=[\da-zA-Z])|(?<=[a-z])(?=[A-Z])/g;
 const entities = {"&":"&amp;", "<":"&lt;", ">":"&gt;"};
 

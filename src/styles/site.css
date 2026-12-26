@@ -191,7 +191,8 @@ button {cursor:pointer}
 #jagger-prototype .read-header {padding:16px 0 26px}
 #jagger-prototype .read-title {font-size:clamp(31px,4.5vw,48px);max-width:17.5em}
 #jagger-prototype .lead {max-width:100%}
-#jagger-prototype .toc {position:sticky;top:20px;min-width:0;max-height:calc(100dvh - 40px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+#jagger-prototype .toc {position:sticky;top:20px;min-width:0;max-height:calc(100dvh - 40px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+#jagger-prototype .toc::-webkit-scrollbar {display:none}
 #jagger-prototype .toc-title {
   display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px;
   border-top:1px solid var(--ink);padding:10px 2px 5px;color:var(--ink);font:650 16px/1.5 var(--serif);
@@ -349,6 +350,8 @@ button {cursor:pointer}
   }
 }
 @media (forced-colors:active) {
+  #jagger-prototype .toc {scrollbar-width:auto}
+  #jagger-prototype .toc::-webkit-scrollbar {display:revert}
   #jagger-prototype :is(.toc,.mobile-toc) nav[data-has-marker]::before {background:Highlight;forced-color-adjust:none}
 }
 @media (prefers-reduced-motion:no-preference) {
