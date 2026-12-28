@@ -43,7 +43,8 @@ const deck = passage(description,/\p{Script=Han}/u.test(description) ? 66 : 145)
         <div class="feature-excerpt" hidden={Boolean(featured.cover) || !excerpt}><p>{compact}<span class="feature-continuation">{excerpt.slice(compact.length)}</span></p></div>
         <a class="textlink" id="jg-cover-open" data-article-link data-go={featured.slug} href={featured.url}>阅读全文 <span class="arrow" aria-hidden="true">→</span></a>
         {featured.cover && <figure class="feature-image">
-          <img src={featured.cover} alt={featured.coverAlt || ""} fetchpriority="high" />
+          <img src={featured.cover} alt={featured.coverAlt || ""} width={featured.coverWidth} height={featured.coverHeight}
+            style={featured.coverWidth && {aspectRatio: featured.coverWidth + "/" + featured.coverHeight}} fetchpriority="high" />
           {featured.coverCaption && <figcaption>{featured.coverCaption}</figcaption>}
         </figure>}
       </div>

@@ -2,6 +2,7 @@
 import Layout from "../../layouts/Site.astro";
 import { getArticles } from "../../lib/articles.js";
 import { normalize, technicalTitle } from "../../lib/title.js";
+import filters from "../../client/filters.js?raw";
 
 const articles = await getArticles();
 const counts = new Map();
@@ -25,8 +26,8 @@ const tags = [{key:"",label:"全部",count:articles.length}, ...[...counts.value
     <div class="catalog-tools" hidden>
       <div class="catalog-filters"><div class="catalog-tags" role="group" aria-label="按标签筛选">
         {tags.map(({key,label,count}) => (
-          <button type="button" data-tag={key} aria-pressed={key ? "false":"true"} aria-label={`${label}，${count} 篇`}>
-            {label}<span class="tag-count" aria-hidden="true">{count}</span><b class="surface-wash tag-cover" aria-hidden="true" data-label={label} data-count={count}></b>
+          <button type="button" data-tag={key} aria-pressed={key ? "false":"true"} aria-label={`${label} ${count} 篇`}>
+            {label}{" "}<span class="tag-count" aria-hidden="true">{count}</span><b class="surface-wash tag-cover" aria-hidden="true" data-label={label} data-count={count}></b>
           </button>
         ))}
       </div></div>
@@ -49,5 +50,6 @@ const tags = [{key:"",label:"全部",count:articles.length}, ...[...counts.value
     <div class="catalog-empty" hidden={articles.length > 0}>
       <p>还没有公开文章。</p><button type="button" class="textlink" data-reset-filters hidden>清除筛选</button>
     </div>
+    <script is:inline set:html={filters}></script>
   </section>
 </Layout>

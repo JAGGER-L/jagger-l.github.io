@@ -1,4 +1,5 @@
 import katex from 'katex';
+import {parseHTML} from 'linkedom';
 
 // Delimiters are parsed by Markdown-it, so escaped dollars and code spans are left alone.
 function inline(state, silent) {
@@ -40,7 +41,8 @@ export function mathPlugin(md) {
     const tag = displayMode && /\\tag\{([A-Za-z0-9]+(?:\.\d+)*)\}\s*$/.exec(content);
     const tex = tag ? content.slice(0, tag.index).trimEnd() : content;
     const slot = env.equations.push({tex, displayMode}) - 1;
-    const marker = '<span data-formula="' + slot + '"></span>';
+    // Titles, excerpts and the index need one plain-text representation of the formula.
+    const marker = '<span data-formula="' + slot + '">' + md.utils.escapeHtml(tex) + '</span>';
     if (!displayMode) return marker;
     const id = tag && 'eq-' + tag[1].toLowerCase().replaceAll('.', '-');
     const anchor = id ? ' id="' + id + '"' : '';
@@ -49,12 +51,36 @@ export function mathPlugin(md) {
   };
 }
 
+// A column header gets its name from the formula and any adjacent text (e.g.
+// units). Label the MathML itself so the two representations aren't read twice.
+function headerFormula(html, tex) {
+  const {document} = parseHTML(html);
+  const math = document.querySelector('math');
+  function label(node) {
+    const tag = node.localName;
+    if (['mi', 'mn', 'mo', 'mtext'].includes(tag)) return node.textContent;
+    const parts = [...node.children].map(label);
+    if (parts.some(part => part == null)) return null;
+    if (tag === 'mrow') return parts.join(node.querySelector('msub,msup,msubsup') ? ' ' : '');
+    if (tag === 'msub') return parts[0] + ' 下标 ' + parts[1];
+    if (tag === 'msup' || tag === 'msubsup') {
+      const base = tag === 'msup' ? parts[0] : parts[0] + ' 下标 ' + parts[1];
+      const exponent = parts.at(-1);
+      return base + (exponent === '′' ? ' 撇' : ' 上标 ' + exponent);
+    }
+    return null;
+  }
+  // Keep the original expression for structures that cannot be flattened safely.
+  math.setAttribute('aria-label', label(math.querySelector('semantics').firstElementChild) || tex);
+  return document.toString();
+}
+
 // Insert the typeset math only after collecting the article's plain text and link targets.
 // This avoids processing thousands of layout spans and indexing each equation three times.
 export function typeset(html, equations) {
   const memo = new Map();
-  return html.replace(/<span data-formula="(\d+)"><\/span>/g, (_, i) => {
-    const {tex, displayMode} = equations[i];
+  return html.replace(/<span data-formula="(\d+)">[^<]*<\/span>/g, (_, i) => {
+    const {tex, displayMode, inHeader} = equations[i];
     const key = (displayMode ? 'block:' : 'inline:') + tex;
     if (!memo.has(key)) {
       const rendered = katex.renderToString(tex, {
@@ -62,6 +88,7 @@ export function typeset(html, equations) {
       });
       memo.set(key, rendered);
     }
-    return memo.get(key);
+    const formula = memo.get(key);
+    return inHeader ? headerFormula(formula, tex) : formula;
   });
 }

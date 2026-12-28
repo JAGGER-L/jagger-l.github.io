@@ -1,11 +1,7 @@
 node_modules/
 .astro/
 dist/
-dist-preview/
+.codex-attachments/
 .env
 .env.*
 !.env.example
-# Local design review history. The production site lives in src/ and content/.
-/backups/
-/docs/
-/tools/pack_prototype_samples.py

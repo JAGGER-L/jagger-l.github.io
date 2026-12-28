@@ -10,6 +10,50 @@
 #jagger-prototype [data-math] .lead {font-size:clamp(16px,1.4vw,18px);max-width:42em}
 #jagger-prototype [data-math] .prose {font-size:clamp(16px,1.26vw,17.5px);line-height:1.92;min-width:0}
 #jagger-prototype [data-math] .prose p {font:inherit;margin:0 0 .98em;text-wrap:pretty}
+/* Offscreen blocks remember their measured height. Print lays out the full article. */
+@media screen {
+  /* KaTeX clips the accessible MathML to a 1px box. Match that size so the
+     browser needn't typeset a second full-size copy of every formula. */
+  #jagger-prototype [data-math] .prose .katex-mathml > math {font-size:1px}
+  #jagger-prototype [data-math] .prose > :where(p,.md-table,.equation,blockquote,ul,ol,[data-chapter],.mla-example) {
+    content-visibility:auto;contain-intrinsic-block-size:auto 4em
+  }
+  #jagger-prototype [data-math] .prose > [data-chapter] {contain-intrinsic-block-size:auto 1lh}
+  /* Keep the arrival underline unclipped once its heading has focus. */
+  #jagger-prototype [data-math] .prose > [data-chapter]:is([data-chapter-first],.highlighted,:focus) {
+    content-visibility:visible
+  }
+  #jagger-prototype [data-math] .prose > .md-figure > figcaption {
+    content-visibility:auto;contain-intrinsic-block-size:auto clamp(1lh,4lh - 10vw,3lh)
+  }
+  /* Lay out the opening text and the area around a jump target early.
+     Keep the same layout and paint boundaries as content-visibility:auto. */
+  #jagger-prototype [data-math] .prose > p:nth-child(-n+3),
+  #jagger-prototype [data-math] .prose > [data-jump-ready],
+  #jagger-prototype [data-math] .prose > [data-jump-ready] > figcaption {
+    content-visibility:visible;contain:layout style paint
+  }
+  #jagger-prototype [data-math] .prose > .mla-example {contain-intrinsic-block-size:auto 21em}
+  #jagger-prototype [data-math] .prose > :is(blockquote,ul,ol) {
+    contain-intrinsic-block-size:auto clamp(8em,17em - 20vw,13em)
+  }
+  #jagger-prototype [data-math] .prose > .bibliography {
+    contain-intrinsic-block-size:auto calc(var(--rows) * clamp(5.4em,15em - 22vw,11em))
+  }
+  /* Paragraphs gain lines more rapidly at narrow phone widths. */
+  #jagger-prototype [data-math] .prose > p {
+    contain-intrinsic-block-size:auto clamp(4em,max(16em - 36vw,9em - 11vw),9em)
+  }
+  #jagger-prototype [data-math] .prose > .md-table {
+    contain-intrinsic-block-size:auto calc(var(--rows) * clamp(3.2em,7em - 10vw,6em))
+  }
+}
+@media screen and (max-width:720px) {
+  /* The header is out of flow and each symbol occupies three grid rows. */
+  #jagger-prototype [data-math] .prose > .symbol-table {
+    contain-intrinsic-block-size:auto calc((var(--rows) - 1) * 7.5em)
+  }
+}
 #jagger-prototype [data-math] .prose [data-chapter-tier=main] {
   font-size:clamp(1.44rem,2.3vw,1.85rem);letter-spacing:-.02em;margin-bottom:.65em;text-wrap:pretty
 }
@@ -52,6 +96,7 @@
 #jagger-prototype [data-math] .math-scroll {
   overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;min-width:0;padding:.23em .14em .38em
 }
+#jagger-prototype [data-math] .math-scroll:focus-visible {outline-offset:-2px}
 #jagger-prototype [data-math] .katex-display {
   width:max-content;min-width:100%;margin:0;font-size:1.06em
 }
@@ -98,6 +143,9 @@
   position:relative;display:block;width:100%;padding:0;cursor:zoom-in;color:inherit
 }
 #jagger-prototype .diagram-open img {color-scheme:inherit}
+#jagger-prototype button.diagram-open:disabled {cursor:default}
+#jagger-prototype .diagram-open:disabled::after {display:none}
+#jagger-prototype button.diagram-retry {color:var(--rust);font:500 14px/1.5 var(--sans);padding-block:.6em}
 #jagger-prototype .diagram-open::after {
   content:"⤢";position:absolute;bottom:-7px;right:0;display:grid;place-items:center;
   width:28px;height:28px;border-radius:50%;background:var(--wash);color:var(--ink);font:18px/1 var(--sans);opacity:0
@@ -125,6 +173,7 @@
   position:sticky;top:0;z-index:1;background:var(--paper);align-items:center;
   border-bottom:1px solid var(--line);padding:5px 2px;margin:0 0 .45em
 }
+#jagger-prototype [data-math] .toc {scroll-padding-block-start:48px}
 #jagger-prototype [data-math] button.toc-expand {
   grid-column:2;display:grid;place-items:center;min-width:32px;min-height:28px;
   color:var(--quiet);padding:2px 8px
@@ -144,7 +193,7 @@
 #jagger-prototype .reading-rail button.symbol-toggle {min-height:44px}
 #jagger-prototype button.symbol-toggle:hover {background:var(--wash)}
 
-html:has(:is(.symbol-lookup,.diagram-detail)[open]) {overflow:hidden}
+html:has(> body > #jagger-prototype > main > .imported-story > dialog[open]) {overflow:hidden}
 #jagger-prototype :is(.symbol-lookup,.diagram-detail) {
   position:fixed;inset:0;margin:auto;width:min(46rem,calc(100vw - 32px));
   max-width:none;max-height:89dvh;overflow:hidden;padding:0;
@@ -156,17 +205,19 @@ html:has(:is(.symbol-lookup,.diagram-detail)[open]) {overflow:hidden}
 #jagger-prototype .symbol-lookup header {display:flex;align-items:center;justify-content:space-between;padding-bottom:.8em}
 #jagger-prototype .symbol-lookup h2 {font:650 1.4em/1.3 var(--serif)}
 #jagger-prototype :is(.symbol-lookup,.diagram-detail) button {color:var(--rust);font:500 14px/1.5 var(--sans)}
-#jagger-prototype .symbol-lookup input {width:100%;border-bottom:1px solid var(--quiet);padding:.6em .1em}
+#jagger-prototype .symbol-lookup input {flex:none;width:100%;border-bottom:1px solid var(--quiet);padding:.6em .1em}
 #jagger-prototype .symbol-lookup input:focus {outline:none;border-color:var(--rust);box-shadow:0 1px var(--rust)}
 #jagger-prototype .symbol-lookup output {padding:.8em .1em;color:var(--quiet);font-size:13px}
-#jagger-prototype .symbol-results {overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin}
+#jagger-prototype .symbol-results {flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin}
+#jagger-prototype .symbol-results > [role=listitem] {content-visibility:auto;contain-intrinsic-block-size:auto 7em}
 #jagger-prototype .symbol-results a {
   display:grid;grid-template-columns:minmax(7.8em,27%) minmax(0,1fr) auto;
   padding:.75em .36em;align-items:center;border-top:1px solid var(--line);gap:.25em .92em;
   font-size:15px;overflow-wrap:anywhere;outline-offset:-2px
 }
 #jagger-prototype .symbol-results a:is(:focus-visible,:hover) {background:var(--wash)}
-#jagger-prototype .symbol-results a>span:first-child {grid-row:1/3;overflow:auto;scrollbar-width:thin}
+/* Tiny vertical overflows in typeset symbols mustn't add a second Tab stop. */
+#jagger-prototype .symbol-results a>span:first-child {grid-row:1/3;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #jagger-prototype .symbol-results a>span:nth-child(3) {grid-column:2;color:var(--quiet);font-size:.92em}
 #jagger-prototype .symbol-results a>span:last-child {
   grid-column:3;grid-row:1/3;color:var(--rust);font:13px var(--mono);white-space:nowrap

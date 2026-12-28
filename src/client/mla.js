@@ -19,8 +19,10 @@ function example(panel, section, title, body) {
   if (!lastTable) return null;
   const figure = document.createElement("figure");
   figure.className = "mla-example";
-  figure.setAttribute("aria-labelledby","experiment-"+section);
-  figure.innerHTML = '<figcaption id="experiment-'+section+'">'+title+'</figcaption>' + body;
+  let label = "experiment-"+section;
+  while (document.getElementById(label)) label += "-lab";
+  figure.setAttribute("aria-labelledby",label);
+  figure.innerHTML = '<figcaption id="'+label+'">'+title+'</figcaption>' + body;
   lastTable.after(figure);
   return figure;
 }
@@ -139,4 +141,5 @@ export function setupExamples(panel) {
   prefill(panel);
   readers(panel);
   dimensions(panel);
+  panel.dispatchEvent(new Event("jg-viewport-change", {bubbles:true}));
 }

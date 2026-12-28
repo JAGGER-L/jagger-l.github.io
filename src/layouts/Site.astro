@@ -7,7 +7,6 @@ import '../styles/site.css';
 const { title, page, description = 'Jagger 的技术文章与笔记。', image = '', date } = Astro.props;
 const fullTitle = page === 'home' ? 'Jagger · 首页' : title + ' · Jagger';
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const localReview = import.meta.env.DEV || process.env.JAGGER_INCLUDE_SAMPLES === '1';
 const navigation = [
   { label: '首页', key: 'home', href: sitePath() },
   { label: '分类', key: 'categories', href: sitePath('categories/') },
@@ -23,7 +22,7 @@ const navigation = [
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href={sitePath('favicon.svg')} type="image/svg+xml" />
-    {(localReview || page === '404') && <meta name="robots" content="noindex, nofollow" />}
+    {(import.meta.env.DEV || page === '404') && <meta name="robots" content="noindex, nofollow" />}
     <meta property="og:site_name" content="Jagger" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:type" content={page === 'article' ? 'article' : 'website'} />
@@ -47,8 +46,8 @@ const navigation = [
               </a>)}
           </span>
           <span class="nav-tools">
-            <button class="search-toggle" id="jg-open-search" type="button" aria-label="搜索文章" title="搜索文章" aria-haspopup="dialog" aria-controls="jg-search-dialog" aria-keyshortcuts="Control+K Meta+K"><span class="search-glyph" aria-hidden="true"></span></button>
-            <button class="appearance" type="button" aria-label="深色外观" aria-pressed="false" title="深色外观"><span aria-hidden="true"></span></button>
+            <button class="search-toggle" disabled id="jg-open-search" type="button" aria-label="搜索文章" title="搜索文章" aria-haspopup="dialog" aria-controls="jg-search-dialog" aria-keyshortcuts="Control+K Meta+K"><span class="search-glyph" aria-hidden="true"></span></button>
+            <button class="appearance" disabled type="button" aria-label="深色外观" aria-pressed="false" title="深色外观"><span aria-hidden="true"></span></button>
           </span>
         </nav>
         <div class="reading-progress" hidden>

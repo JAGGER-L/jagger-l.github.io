@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
-import {parseHTML} from 'linkedom';
+import {DOMParser, parseHTML} from 'linkedom';
 import {parse as parseYaml} from 'yaml';
 import {sitePath} from './paths.js';
 import {mathPlugin, typeset} from './math.js';
@@ -58,7 +58,7 @@ function tagList(meta, file) {
 
 function draftArticle(file, meta, body) {
   const filename = path.posix.basename(file).replace(/\.(?:md|markdown)$/i, '');
-  const fallback = filename === 'index' ? path.posix.basename(path.posix.dirname(file)) : filename;
+  const fallback = filename === 'index' && file.includes('/') ? path.posix.basename(path.posix.dirname(file)) : filename;
   const slug = (stringField(meta, 'slug', file) || fallback).normalize('NFC');
   if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(slug)) fail(file, 'slug 只能由文字、数字、点、下划线、短横线组成。');
   const date = stringField(meta, 'date', file);
@@ -73,9 +73,11 @@ function draftArticle(file, meta, body) {
   try { prose.innerHTML = (meta.math ? mathMarkdown : markdown).render(body, {equations}); }
   catch (error) { fail(file, error.message); }
   const firstH1 = prose.querySelector('h1');
-  const title = stringField(meta, 'title', file) || firstH1?.textContent.trim();
+  const heading = firstH1?.textContent.trim();
+  const title = stringField(meta, 'title', file) || heading;
   if (!title) fail(file, '请提供 Markdown 一级标题或 title 字段。');
-  if (firstH1?.textContent.trim() === title) firstH1.remove();
+  if (firstH1 && heading !== title) fail(file, 'title “' + title + '” 与一级标题 “' + heading + '” 不一致。');
+  firstH1?.remove();
   const paragraphs = [...prose.querySelectorAll('p')];
   const opening = paragraphs.find(p => p.textContent.trim() && !p.closest('table,figure') &&
     !(p.firstElementChild?.matches('code,math') && p.firstElementChild.textContent.trim() === p.textContent.trim()));
@@ -90,12 +92,30 @@ function draftArticle(file, meta, body) {
     author: stringField(meta, 'author', file) || 'Jagger', version: stringField(meta, 'version', file),
     featured: meta.featured === true,
     math: meta.math === true, glossary: stringField(meta, 'glossary', file),
-    cover: '', coverAlt: '', coverCaption: '', related: null, text: '', html: '',
+    cover: '', coverAlt: '', coverCaption: '', related: null, passages: [], html: '',
   };
   return {file, meta, article, prose, document, equations, anchors: new Map()};
 }
 
-function localMedia(source, relativeName, registry, image) {
+// A preflight for reviewed local illustrations, not a sanitizer for untrusted uploads.
+function checkIllustration(source, name, bytes) {
+  const text = bytes.toString('utf8');
+  const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+  if (svg?.localName !== 'svg' || /<!DOCTYPE|<\?xml-stylesheet/i.test(text)) fail(source, '请使用独立的静态 SVG：' + name);
+  for (const node of [svg, ...svg.querySelectorAll('*')]) {
+    if (/^(script|foreignObject|animate\w*|set)$/i.test(node.localName.split(':').pop()) ||
+        [...node.attributes].some(attr => /^on/i.test(attr.name) ||
+          (/(^|:)href$/i.test(attr.name) && !attr.value.startsWith('#')))) {
+      fail(source, 'SVG 不支持脚本、动态内容或外部引用：' + name);
+    }
+  }
+  const size = key => Number(svg.getAttribute(key)?.replace(/px$/, ''));
+  const viewBox = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+  const [width, height] = size('width') && size('height') ? [size('width'), size('height')] : viewBox?.slice(2) || [];
+  return width > 0 && height > 0 ? {width: Math.round(width), height: Math.round(height)} : {};
+}
+
+function localMedia(source, relativeName, registry) {
   let actual;
   try { actual = realpathSync(path.resolve(sourceRoot, path.dirname(source), relativeName)); }
   catch { fail(source, `找不到配图或附件 ${relativeName}。`); }
@@ -107,20 +127,10 @@ function localMedia(source, relativeName, registry, image) {
     const bytes = readFileSync(actual);
     const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 20);
     const asset = {name: hash + ext, path: actual, mime: mediaTypes[ext]};
-    if (ext === '.svg') {
-      // A reserved aspect ratio keeps deep links stable before lazy diagrams load.
-      const svg = bytes.toString('utf8', 0, 1024).match(/<svg\b[^>]+>/i)?.[0];
-      asset.width = svg?.match(/\bwidth=["'](\d+)["']/i)?.[1];
-      asset.height = svg?.match(/\bheight=["'](\d+)["']/i)?.[1];
-    }
+    if (ext === '.svg') Object.assign(asset, checkIllustration(source, relativeName, bytes));
     registry.set(actual, asset);
   }
-  const asset = registry.get(actual);
-  if (image && asset.width && asset.height) {
-    image.setAttribute('width', asset.width);
-    image.setAttribute('height', asset.height);
-  }
-  return sitePath('media/' + asset.name);
+  return registry.get(actual);
 }
 
 function decode(value, source) {
@@ -128,16 +138,18 @@ function decode(value, source) {
   catch { fail(source, `链接编码无效 ${value}。`); }
 }
 
-function imageURL(value, source, assets, image) {
-  if (/^https?:\/\//i.test(value)) return value;
+function imageInfo(value, source, assets) {
+  if (/^https?:\/\//i.test(value)) return {url: value};
   if (!value || /^(?:[a-z][\w+.-]*:|[\\/])/i.test(value)) fail(source, `图片请用相对文件路径或 https URL：${value}`);
   const [, name, suffix] = /^([^?#]*)([?#].*)?$/.exec(value);
-  return localMedia(source, decode(name, source), assets, image) + (suffix || '');
+  const asset = localMedia(source, decode(name, source), assets);
+  return {url: sitePath('media/' + asset.name) + (suffix || ''), width: asset.width, height: asset.height};
 }
 
 function renderBlocks(record, assets) {
   const {article, prose, document, file, meta, anchors} = record;
   const headings = [...prose.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+  const headingIds = new Set();
   const topLevel = Math.min(...headings.map(el => Number(el.tagName.slice(1))));
   for (const [index, heading] of headings.entries()) {
     const tail = heading.lastChild;
@@ -151,18 +163,37 @@ function renderBlocks(record, assets) {
     const idBase = explicit ? explicit[1] : 'jg-' + article.slug + '-' + label;
     let id = idBase;
     let suffix = 2;
-    while (anchors.has(id)) id = idBase + '-' + suffix++;
-    for (const alias of [text, label, id]) if (!anchors.has(alias)) anchors.set(alias, id);
+    if (explicit && headingIds.has(id)) fail(file, '重复锚点 #' + id);
+    while (headingIds.has(id)) id = idBase + '-' + suffix++;
+    headingIds.add(id);
+    anchors.set(id, id);
+    for (const alias of [text, label]) if (!anchors.has(alias)) anchors.set(alias, id);
     heading.id = id;
     heading.dataset.chapter = '';
+    if (heading.querySelector('[data-formula]')) heading.dataset.chapterTitle = text;
     const depth = Number(heading.tagName.slice(1)) - topLevel;
     heading.dataset.chapterTier = depth === 0 ? 'main' : depth === 1 ? 'sub' : 'minor';
     if (index === 0) heading.setAttribute('data-chapter-first', '');
     heading.setAttribute('tabindex', '-1');
   }
 
+  article.hasOutline = headings.length > 1;
+  const cover = stringField(meta, 'cover', file);
+  function setCover(image, alt, caption) {
+    article.cover = image.url;
+    article.coverWidth = image.width;
+    article.coverHeight = image.height;
+    article.coverAlt = alt;
+    article.coverCaption = caption;
+  }
+  if (cover) setCover(imageInfo(cover, file, assets), stringField(meta, 'coverAlt', file), stringField(meta, 'coverCaption', file));
   for (const img of prose.querySelectorAll('img')) {
-    img.setAttribute('src', imageURL(img.getAttribute('src'), file, assets, img));
+    const image = imageInfo(img.getAttribute('src'), file, assets);
+    img.setAttribute('src', image.url);
+    if (image.width && image.height) {
+      img.setAttribute('width', image.width);
+      img.setAttribute('height', image.height);
+    }
     img.setAttribute('loading', 'lazy');
     img.setAttribute('decoding', 'async');
     const caption = img.getAttribute('title') || '';
@@ -172,15 +203,7 @@ function renderBlocks(record, assets) {
       figure.className = 'md-figure'; label.textContent = caption;
       paragraph.replaceWith(figure); img.removeAttribute('title'); figure.append(img, label);
     }
-    if (!article.cover) {
-      article.cover = img.getAttribute('src'); article.coverAlt = img.getAttribute('alt') || ''; article.coverCaption = caption;
-    }
-  }
-  const cover = stringField(meta, 'cover', file);
-  if (cover) {
-    article.cover = imageURL(cover, file, assets);
-    article.coverAlt = stringField(meta, 'coverAlt', file);
-    article.coverCaption = stringField(meta, 'coverCaption', file);
+    if (!article.cover) setCover(image, img.getAttribute('alt') || '', caption);
   }
 
   for (const [index, pre] of [...prose.querySelectorAll('pre')].entries()) {
@@ -199,13 +222,21 @@ function renderBlocks(record, assets) {
     figure.setAttribute('aria-label', label.textContent);
     figure.setAttribute('tabindex', '-1');
     const copy = document.createElement('button');
-    copy.setAttribute('type', 'button'); copy.dataset.copyCode = ''; copy.textContent = '复制代码';
+    copy.setAttribute('type', 'button'); copy.disabled = true; copy.dataset.copyCode = ''; copy.textContent = '复制代码';
     pre.replaceWith(figure); caption.append(label, copy); figure.append(caption, pre);
   }
-  for (const table of prose.querySelectorAll('table')) {
+  for (const [index, table] of prose.querySelectorAll('table').entries()) {
+    for (const cell of table.querySelectorAll('thead th')) {
+      cell.setAttribute('scope', 'col');
+      for (const marker of cell.querySelectorAll('[data-formula]')) {
+        record.equations[marker.dataset.formula].inHeader = true;
+      }
+    }
     const wrapper = document.createElement('div');
     wrapper.className = 'md-table'; wrapper.setAttribute('role', 'region');
-    wrapper.setAttribute('aria-label', '文章表格，可水平滚动'); wrapper.setAttribute('tabindex', '0');
+    if (article.math) wrapper.style.setProperty('--rows', table.querySelectorAll('tr').length);
+    wrapper.setAttribute('aria-label', '表 ' + (index + 1) + '，' + (precedingHeading(table)?.textContent.trim() || article.title) + '，可水平滚动');
+    wrapper.setAttribute('tabindex', '0');
     table.replaceWith(wrapper); wrapper.append(table);
   }
   for (const item of prose.querySelectorAll('li')) {
@@ -221,11 +252,18 @@ function renderBlocks(record, assets) {
   }
 }
 
+function precedingHeading(el) {
+  let section = el.closest('article > *');
+  while (section && !section.hasAttribute('data-chapter')) section = section.previousElementSibling;
+  return section;
+}
+
 function indexTechnicalNotes({file, meta, article, prose, document}) {
   if (article.glossary) {
     const start = document.getElementById(article.glossary);
-    if (!start) fail(file, '找不到符号表所在章节 ' + article.glossary);
-    for (let el = start.nextElementSibling; el && el.tagName !== start.tagName; el = el.nextElementSibling) {
+    if (!start?.hasAttribute('data-chapter')) fail(file, '找不到符号表所在章节 ' + article.glossary);
+    for (let el = start.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.hasAttribute('data-chapter') && Number(el.tagName[1]) <= Number(start.tagName[1])) break;
       if (!el.classList.contains('md-table')) continue;
       for (const row of el.querySelectorAll('tbody tr')) {
         if (row.children.length !== 4 || !row.lastElementChild.querySelector('a[href^="#"]')) {
@@ -241,6 +279,7 @@ function indexTechnicalNotes({file, meta, article, prose, document}) {
     const list = document.getElementById(references)?.nextElementSibling;
     if (!list?.matches('ol')) fail(file, '参考文献标题后需要有序列表。');
     list.classList.add('bibliography');
+    if (article.math) list.style.setProperty('--rows', list.children.length);
     [...list.children].forEach((entry, i) => { entry.id = 'ref-' + (i + 1); });
     // Give each occurrence a stable return address, including repeated citations.
     const counts = new Map(), inSection = new Map();
@@ -257,24 +296,16 @@ function indexTechnicalNotes({file, meta, article, prose, document}) {
       const back = document.createElement('a');
       back.className = 'bib-return';
       back.href = '#' + cite.id;
-      let section = cite.closest('article > *');
-      while (section && !section.hasAttribute('data-chapter')) section = section.previousElementSibling;
-      const location = section?.textContent.trim() || '正文';
-      back.setAttribute('aria-label', '返回“' + location + '”，文献 ' + id.slice(4) + ' 的第 ' + occurrence + ' 处引用');
-      back.title = back.getAttribute('aria-label');
+      const location = precedingHeading(cite)?.textContent.trim() || '正文';
       const key = id + ':' + location;
       const local = (inSection.get(key) || 0) + 1;
       inSection.set(key,local);
       back.textContent = '↩' + (location.match(/^(?:[A-D]|\d+)\.\d+/)?.[0] || location) + (local > 1 ? '·' + local : '');
+      back.setAttribute('aria-label', back.textContent + '，返回“' + location + '”');
+      back.title = '文献 ' + id.slice(4) + ' 的第 ' + occurrence + ' 处引用';
       entry.append(' ', back);
     }
   }
-  const ids = new Set();
-  for (const el of prose.querySelectorAll('[id]')) {
-    if (ids.has(el.id)) fail(file, '重复锚点 #' + el.id);
-    ids.add(el.id);
-  }
-  return ids;
 }
 
 function finishArticle(record, files, slugs, assets) {
@@ -282,12 +313,12 @@ function finishArticle(record, files, slugs, assets) {
   const related = stringField(meta, 'related', file);
   if (related) {
     const match = /^\[([^\]]+)\]\(#jg-([\p{L}\p{N}._-]+)\)$/u.exec(related);
-    if (!match) fail(file, 'related 格式举例："[继续阅读](#jg-note)"。');
+    if (!match) fail(file, 'related 格式举例："[继续阅读](#jg-kv-cache)"。');
     const next = slugs.get(match[2].toLowerCase());
     // A later article in a series can still be a draft when its predecessor goes live.
     if (next) article.related = {title: match[1], url: next.article.url};
   }
-  const noteIds = (article.math || article.glossary || meta.references) && indexTechnicalNotes(record);
+  if (article.glossary || meta.references) indexTechnicalNotes(record);
   for (const link of prose.querySelectorAll('a[href]')) {
     const raw = link.getAttribute('href');
     if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(raw)) {
@@ -306,12 +337,12 @@ function finishArticle(record, files, slugs, assets) {
     if (!target) {
       if (/\.(?:md|markdown)$/i.test(name)) fail(file, `链接指向缺失或未公开的文章 ${raw}。`);
       if (mediaTypes[path.extname(name).toLowerCase()]) {
-        link.setAttribute('href', localMedia(file, decode(name, file), assets) + query + (hash ? '#' + hash : ''));
+        const asset = localMedia(file, decode(name, file), assets);
+        link.setAttribute('href', sitePath('media/' + asset.name) + query + (hash ? '#' + hash : ''));
       }
       continue;
     }
     const id = target.anchors.get(fragment) || fragment;
-    if (noteIds && !name && id && !noteIds.has(id)) fail(file, '找不到文内锚点 #' + id);
     const anchor = id ? '#' + encodeURIComponent(id) : '';
     link.setAttribute('href', (name || query || !anchor ? target.article.url : '') + query + anchor);
     if (!name && /^code-\d+$/.test(fragment) && target.anchors.has(fragment)) {
@@ -325,21 +356,19 @@ function finishArticle(record, files, slugs, assets) {
   article.explicitAnchors = [...prose.querySelectorAll('[data-markdown-anchor]')].map(heading => heading.id);
   try { article.html = article.math ? typeset(prose.innerHTML, record.equations) : prose.innerHTML; }
   catch (error) { fail(file, error.message); }
-  for (const link of prose.querySelectorAll('.bib-return,.bib-ref')) link.remove();
-  const passages = [...prose.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,th,td,figcaption,img[alt]')]
+  for (const control of prose.querySelectorAll('.bib-return,.bib-ref,[data-copy-code],.eq-number')) control.remove();
+  article.passages = [...prose.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,th,td,figcaption,img[alt],.math-scroll')]
     .map(el => (el.matches('img') ? el.getAttribute('alt') : el.textContent).trim());
-  article.text = [...new Set([article.lead, ...passages].filter(Boolean))].join('\n');
 }
 
 let built;
 function catalog() {
   if (!import.meta.env.DEV && built) return built;
   const files = new Map(), slugs = new Map(), assets = new Map();
-  const includeSamples = import.meta.env.DEV || process.env.JAGGER_INCLUDE_SAMPLES === '1';
   for (const [key, raw] of Object.entries(manuscripts)) {
     const file = key.slice('../../content/articles/'.length);
     const {meta, body} = frontmatter(file, raw);
-    if (meta.draft || (meta.sample && !includeSamples)) continue;
+    if (meta.draft || meta.sample) continue;
     const record = draftArticle(file, meta, body);
     const id = record.article.slug.toLowerCase();
     if (slugs.has(id)) fail(file, `slug 与 ${slugs.get(id).file} 重复。`);

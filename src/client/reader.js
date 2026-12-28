@@ -15,6 +15,16 @@ const viewport = {
 function pageTop(el) {return window.scrollY+el.getBoundingClientRect().top}
 function passageInset(target) {return Math.max(20,parseFloat(getComputedStyle(target).scrollMarginTop) || 0)}
 
+// Both measurements write CSS that can resize an observed ancestor. Defer the
+// writes until the browser has delivered the current batch of size changes.
+function observeLayout(elements, measure) {
+  let frame = 0;
+  const sizes = new ResizeObserver(()=>{
+    if (!frame) frame = requestAnimationFrame(()=>{frame=0;measure()});
+  });
+  for (const element of elements) if (element) sizes.observe(element);
+}
+
 function setupScrollReveal(panel,view) {
   const column = panel.querySelector("article.prose") || panel;
   const rail = panel.querySelector(".reading-rail");
@@ -43,8 +53,8 @@ function setupScrollReveal(panel,view) {
     // Anchor offsets are needed even when motion is disabled.
     const spansText = rail && getComputedStyle(rail).getPropertyValue("--spans-reading-column").trim()==="1";
     railHeight = spansText ? rail.getBoundingClientRect().height : 0;
-    if (rail) panel.style.setProperty("--chapter-bar-height",railHeight+"px");
     const box = column.getBoundingClientRect();
+    if (rail) panel.style.setProperty("--chapter-bar-height",railHeight+"px");
     edge.style.left = box.left+"px";
     edge.style.width = box.width+"px";
   }
@@ -82,13 +92,12 @@ function setupScrollReveal(panel,view) {
   function scroll() {
     if (!frame && motion.matches && edge.animate) frame = requestAnimationFrame(paint);
   }
-  const size = new ResizeObserver(measure);
-  for (const node of [root,column,rail]) if (node) size.observe(node);
+  // The reveal only needs the column's horizontal bounds and the rail's height.
+  observeLayout(rail ? [panel.querySelector(".read-header"),rail] : [column],measure);
   measure();
   window.addEventListener("scroll",scroll,{passive:true});
   window.addEventListener("resize",measure);
   visual?.addEventListener("resize",reset);
-  root.addEventListener("jg-viewport-change",measure);
   root.addEventListener("toggle",suspend,true);
   root.querySelector(".appearance").addEventListener("click",suspend);
   motion.addEventListener("change",reset);
@@ -114,16 +123,20 @@ function setupReturningMasthead() {
     root.dispatchEvent(new Event("jg-masthead-change"));
   }
   function measure() {
+    // Read the full geometry before setting inherited properties. Interleaving
+    // the writes with offset measurements forces repeated style calculations.
     const height = header.offsetHeight;
+    const navHeight = nav.offsetHeight, brandHeight = brand.offsetHeight;
+    const navTop = nav.offsetTop, brandTop = brand.offsetTop, y = position();
     dock = progress.hidden ? 0 : progress.offsetHeight;
-    compact = Math.min(height,dock+Math.max(50,nav.offsetHeight+10));
+    compact = Math.min(height,dock+Math.max(50,navHeight+10));
     const center = height-(compact+dock)/2;
     header.style.setProperty("--jg-mast-height",height+"px");
     header.style.setProperty("--jg-mast-compact",compact+"px");
-    header.style.setProperty("--jg-mast-align",(center-nav.offsetTop-nav.offsetHeight/2)+"px");
-    header.style.setProperty("--jg-brand-align",(center-brand.offsetTop-brand.offsetHeight/2)+"px");
-    header.style.setProperty("--jg-mast-type-scale",String(Math.min(1,(compact-dock)*.62/Math.max(1,brand.offsetHeight))));
-    setState(state,position());
+    header.style.setProperty("--jg-mast-align",(center-navTop-navHeight/2)+"px");
+    header.style.setProperty("--jg-brand-align",(center-brandTop-brandHeight/2)+"px");
+    header.style.setProperty("--jg-mast-type-scale",String(Math.min(1,(compact-dock)*.62/Math.max(1,brandHeight))));
+    setState(state,y);
   }
   function update() {
     frame = 0;
@@ -132,6 +145,8 @@ function setupReturningMasthead() {
       if (state!=="top") setState("top",y);
       return;
     }
+    // Layout corrections at a pinned passage are not upward reading gestures.
+    if (root.readingPosition?.pinned) {pivot = y;return}
     if (state==="away") {
       pivot = Math.max(pivot,y);
       if (pivot-y >= revealTravel) setState("returning",y);
@@ -163,10 +178,7 @@ function setupReturningMasthead() {
   });
   window.addEventListener("scroll",schedule,{passive:true});
   root.addEventListener("scroll",schedule,{passive:true});
-  root.addEventListener("jg-viewport-change",measure);
-  const size = new ResizeObserver(measure);
-  for (const node of [header,nav,brand,progress]) size.observe(node);
-  measure();
+  observeLayout([header,nav,brand,progress],measure);
 }
 
 function setupReadingPosition(panel) {
@@ -261,11 +273,10 @@ function setupReadingPosition(panel) {
     nav.style.setProperty("--toc-position",(link.offsetTop + text.offsetTop + 4)+"px");
     nav.setAttribute("data-has-marker","");
   }
-  function keepContentsLinkInView(nav,animate) {
+  function keepContentsLinkInView(nav,animate,link=nav.querySelector('[aria-current="location"]')) {
+    if (!link || link.hidden || nav.closest("details:not([open])")) return;
     const list = nav.closest("aside") || nav;
-    if (list.scrollHeight <= list.clientHeight || nav.closest("details:not([open])")) return;
-    const link = nav.querySelector('[aria-current="location"]');
-    if (!link || link.hidden) return;
+    if (list.scrollHeight <= list.clientHeight) return;
     const item = link.getBoundingClientRect(), box = list.getBoundingClientRect();
     const title = list.querySelector(".toc-title");
     const top = title && getComputedStyle(title).position === "sticky" ? title.getBoundingClientRect().bottom : box.top;
@@ -294,6 +305,14 @@ function setupReadingPosition(panel) {
     nav.addEventListener("focusin",sync);
     nav.addEventListener("focusout",()=>queueMicrotask(sync));
     if (typeof ResizeObserver==="function") new ResizeObserver(sync).observe(nav);
+    return () => {
+      // An invisible translated highlight can still extend the scroll range
+      // after a section collapses, moving the last link on pointer entry.
+      hovered=null;
+      show(null);
+      nav.style.removeProperty("--toc-hover-top");
+      nav.style.removeProperty("--toc-hover-height");
+    };
   }
   function contentsPanel(reader,mobile) {
     const className = mobile ? "mobile-toc" : "toc";
@@ -313,12 +332,19 @@ function setupReadingPosition(panel) {
     let nav = shell.querySelector("nav");
     if (!nav) {nav = document.createElement("nav");shell.append(nav)}
     nav.setAttribute("aria-label","章节目录");
-    enableContentsHover(nav);
+    const resetHover = enableContentsHover(nav);
+    if (!mobile) nav.addEventListener("focusin",event=>{
+      if (event.target.matches(":focus-visible")) keepContentsLinkInView(nav,false,event.target);
+    });
     if (mobile) {
       // Open the list at the current section without moving the underlying article.
       shell.addEventListener("toggle",() => {
         positionContentsMarker(nav);
-        if (!shell.open) return;
+        if (!shell.open) {
+          resetHover();
+          nav.style.removeProperty("--toc-position");
+          return;
+        }
         if (!nav.querySelector('[aria-current="location"]')) nav.scrollTop=0;
         else keepContentsLinkInView(nav,false);
       });
@@ -326,8 +352,9 @@ function setupReadingPosition(panel) {
     return nav;
   }
   const body = panel.querySelector(".prose");
-  const chapters = [...body.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(heading=>heading.textContent.trim());
-  const numbered = panel.hasAttribute("data-math") && chapters.some(h => /^\d+\.\d+\s/.test(h.textContent));
+  const chapterTitle = heading => heading.dataset.chapterTitle || heading.textContent.trim();
+  const chapters = [...body.querySelectorAll("[data-chapter]")].filter(chapterTitle);
+  const numbered = panel.hasAttribute("data-math") && chapters.some(h => /^\d+\.\d+\s/.test(chapterTitle(h)));
   const outlines = new Map();
   // Use the manuscript's own numbering. Keep links as direct children of nav so
   // the progress marker and hover highlight still share their offset parent.
@@ -340,7 +367,9 @@ function setupReadingPosition(panel) {
         head = item;
         groups.set(head, []);
       } else if (head) {
-        item.id = (nav.closest("details") ? "compact-" : "aside-") + item.dataset.jump;
+        let id = (nav.closest("details") ? "compact-" : "aside-") + item.dataset.jump;
+        while (document.getElementById(id)) id += "-toc";
+        item.id = id;
         groups.get(head).push(item);
       }
     }
@@ -375,18 +404,10 @@ function setupReadingPosition(panel) {
     });
   }
   const level = Math.min(...chapters.map(heading=>Number(heading.tagName.slice(1))));
-  for (const [index,heading] of chapters.entries()) {
-    const depth=Number(heading.tagName.slice(1))-level;
-    heading.dataset.chapter="";
-    heading.dataset.chapterTier=depth===0 ? "main" : depth===1 ? "sub" : "minor";
-    heading.toggleAttribute("data-chapter-first",index===0);
-    heading.tabIndex=-1;
-  }
   const marker = document.createElement("span");
   marker.className = "chapter-dock-origin"; marker.setAttribute("aria-hidden","true");
-  const rail = document.createElement("div");
-  rail.className = "reading-rail";
-  panel.prepend(marker,rail);
+  const rail = panel.querySelector(".reading-rail");
+  rail.before(marker);
   let reader = body.closest(".reader");
   let links = [], summary = null, label = null, name = null;
   if (chapters.length > 1) {
@@ -408,7 +429,7 @@ function setupReadingPosition(panel) {
         link.dataset.tocTier = heading.dataset.chapterTier;
         if (!numbered && link.dataset.tocTier === "main") link.dataset.ordinal = String(++ordinal).padStart(2,"0");
         const title = document.createElement("span");
-        title.className = "toc-link-text"; title.textContent = heading.textContent.trim();
+        title.className = "toc-link-text"; title.textContent = chapterTitle(heading);
         link.append(title);
         link.style.setProperty("--chapter-indent",Math.min(3,Number(heading.tagName.slice(1))-level));
         return link;
@@ -441,6 +462,7 @@ function setupReadingPosition(panel) {
   let chapterTops = [];
   let selected = null;
   let pinned = null;
+  let pinnedTop;
   let active = null, activeMain = null;
   let queued = false, initialPosition = true;
   let nameMotion;
@@ -448,6 +470,7 @@ function setupReadingPosition(panel) {
     queued = false;
     const viewport = root.readingViewport;
     const layoutChanged = needsMeasure;
+    const masthead = root.mastheadInset();
     if (needsMeasure) {
       needsMeasure=false;
       const height=viewport.height();
@@ -455,14 +478,14 @@ function setupReadingPosition(panel) {
       const bodyEnd=pageTop(body)+body.offsetHeight;
       endY=Math.min(viewport.max(),bodyEnd-height);
       pageSpans=Math.max(1,(endY-startY)/height);
-      seek.disabled=endY<=startY;
       chapterTops=chapters.map(pageTop);
-      measureLines(chapters,chapterTops,startY,endY,bodyEnd,height);
       dockY=pageTop(marker)-(parseFloat(getComputedStyle(rail).getPropertyValue("--jg-rail-gap")) || 0);
+      measureLines(chapters,chapterTops,startY,endY,bodyEnd,height);
+      seek.disabled=endY<=startY;
       summary?.parentElement.style.setProperty("--chapter-menu-max",Math.floor(height*.5)+"px");
       // Late-loading images can move a chapter after a reader has jumped to it.
       if (pinned && body.contains(pinned)) {
-        const y=Math.max(0,Math.min(viewport.max(),pageTop(pinned)-passageInset(pinned)));
+        const y=Math.max(0,Math.min(viewport.max(),pageTop(pinned)-(pinnedTop ?? passageInset(pinned))));
         if (Math.abs(y-viewport.top())>1) viewport.scrollTo(y);
       }
     }
@@ -473,9 +496,9 @@ function setupReadingPosition(panel) {
     seek.value=(100*share).toFixed(1);
     const percent=Math.round(share*100)+"%";
     if (seek.getAttribute("aria-valuetext")!==percent) seek.setAttribute("aria-valuetext",percent);
-    rail.toggleAttribute("data-docked",scrollY+root.mastheadInset()>=dockY);
+    const docked = scrollY + masthead >= dockY;
+    rail.toggleAttribute("data-docked",docked);
     if (!chapters.length) return;
-    const docked = scrollY + root.mastheadInset() >= dockY;
     const disclosure = summary?.parentElement;
     if (disclosure && docked !== disclosure.hasAttribute("data-docked")) {
       disclosure.toggleAttribute("data-docked",docked);
@@ -488,7 +511,7 @@ function setupReadingPosition(panel) {
     } else if (endY > startY && scrollY >= endY) {
       current = chapters[chapters.length-1];
     } else {
-      const threshold = scrollY + 80 + (root.mastheadInset?.() || 0);
+      const threshold = scrollY + 80 + masthead;
       for (let index = 0; index < chapters.length; index++) {
         if (chapterTops[index] > threshold) break;
         current = chapters[index];
@@ -523,7 +546,7 @@ function setupReadingPosition(panel) {
     }
     if (current && !numbered) label.dataset.sectionNumber = String(chapters.indexOf(current)+1).padStart(2,"0");
     else delete label.dataset.sectionNumber;
-    name.textContent = current?.textContent.trim() || "";
+    name.textContent = current ? chapterTitle(current) : "";
     nameMotion?.cancel();
     if (docked && current && previous && motion.matches && name.animate) {
       const shift = chapters.indexOf(current)>chapters.indexOf(previous) ? 7 : -7;
@@ -540,10 +563,21 @@ function setupReadingPosition(panel) {
   }
   root.readingPosition = {
     get selection() {return selected},
+    get pinned() {return pinned},
     select(heading) {selected = heading;pinned = null;schedule()},
-    pin(target) {pinned = target}
+    pin(target, top) {pinned = target;pinnedTop = top}
   };
-  function releaseSelection() {selected = null;pinned = null;schedule()}
+  function releaseSelection() {
+    selected = null;
+    pinned = null;
+    // Once the reader takes over, the browser's live position supersedes
+    // the one we saved for the jump. Leave any unrelated history state intact.
+    if (history.state?.jaggerScroll) {
+      const {jaggerScroll,...state} = history.state;
+      history.replaceState(state,"");
+    }
+    schedule();
+  }
   function seekTo(percent) {
     if (seek.disabled) return;
     releaseSelection();
@@ -577,7 +611,20 @@ function setupReadingPosition(panel) {
   root.addEventListener("jg-masthead-change",()=>pinned ? remeasure() : schedule());
   window.addEventListener("resize",remeasure);
   const sizes = new ResizeObserver(remeasure);
-  for (const el of [root,progress,...root.querySelectorAll(".read-header,.reader,.prose,.mobile-toc")]) sizes.observe(el);
+  for (const el of [progress,...panel.querySelectorAll(".read-header,.mobile-toc")]) sizes.observe(el);
+  if (panel.hasAttribute("data-math") && "oncontentvisibilityautostatechange" in body) {
+    // WebKit can lay out deferred blocks in two passes in the same frame.
+    // Observe their visibility instead of the changing height of their ancestors.
+    body.addEventListener("contentvisibilityautostatechange",remeasure,true);
+    body.addEventListener("load",remeasure,true);
+    body.addEventListener("error",remeasure,true);
+    document.fonts?.ready.then(remeasure);
+    const watchFigures = () => {
+      for (const figure of body.querySelectorAll(":scope > figure")) sizes.observe(figure);
+    };
+    watchFigures();
+    root.addEventListener("jg-viewport-change",watchFigures);
+  } else sizes.observe(body);
   remeasure();
 }
 
@@ -607,6 +654,7 @@ function setupCodeCopy() {
     const button=event.target.closest("[data-copy-code]");
     if (button) copy(button);
   });
+  for (const button of root.querySelectorAll("[data-copy-code]")) button.disabled=false;
 }
 
 function setupArticleLinks(panel) {
@@ -614,6 +662,17 @@ function setupArticleLinks(panel) {
   const navigationViewport=viewport;
   let timer;
   let chapterScroll = null;
+  let followedAnchor = null;
+  function readingPoint(link) {
+    // Use the passage as a reference as well as the absolute offset. Lazy
+    // diagrams and newly typeset blocks above it can change the page height.
+    const anchor = link?.matches(".prose [id]") ? link : panel.querySelector("[data-reading-current]");
+    return {y:navigationViewport.top(),id:anchor?.id,top:anchor?.getBoundingClientRect().top,
+      aligned:!!anchor && anchor===root.readingPosition.selection};
+  }
+  function remember(point) {
+    history.replaceState({...history.state,jaggerScroll:point},"");
+  }
   function cancelChapterScroll() {
     if (!chapterScroll) return;
     cancelAnimationFrame(chapterScroll.frame);
@@ -625,7 +684,37 @@ function setupArticleLinks(panel) {
     heading.classList.add("highlighted");
     timer = setTimeout(()=>heading.classList.remove("highlighted"),1120);
   }
-  function goToChapter(heading,direct=false) {
+  function prepareLanding(heading, target, travel, signal) {
+    // Include the approach and a little room for changes in estimated heights.
+    const height = Math.abs(travel), approach = target-travel/2;
+    const padding = height*.35;
+    const top = Math.min(target,approach)-padding;
+    const bottom = Math.max(target,approach)+height+padding;
+    const above = [], below = [];
+    for (let el=heading.previousElementSibling; el && pageTop(el)+el.offsetHeight>top; el=el.previousElementSibling) {
+      above.push(el);
+    }
+    for (let el=heading; el && pageTop(el)<bottom; el=el.nextElementSibling) below.push(el);
+
+    // Let the masthead and reading progress read their geometry before these
+    // writes. Prepare one side per frame, after the menu has closed.
+    const pending = [above,below];
+    function reveal(count) {
+      if (signal.aborted || !pending.length) return;
+      for (const group of pending.splice(0,count)) {
+        for (const el of group) el.setAttribute("data-jump-ready","");
+      }
+    }
+    window.addEventListener("scroll",()=>{
+      if (pending.length) requestAnimationFrame(()=>reveal(1));
+    },{signal,passive:true});
+    signal.addEventListener("abort",()=>{
+      for (const el of [...above,...below]) el.removeAttribute("data-jump-ready");
+    });
+    // A busy frame can reach the midpoint before both scroll events fire.
+    return () => reveal(2);
+  }
+  function goToChapter(heading,origin,startTime) {
     if (!heading) return;
     cancelChapterScroll();
     // Release the former layout pin before measuring or moving toward its successor.
@@ -639,15 +728,22 @@ function setupArticleLinks(panel) {
     const view = navigationViewport;
     const destination = () => Math.max(0,Math.min(view.max(),pageTop(heading)-passageInset(heading)));
     root.prepareMasthead(destination());
-    const distance = Math.abs(destination()-view.top());
-    const duration = Math.min(700,180+150*Math.log2(1+distance/Math.max(200,view.height()*.7)));
+    const start = view.top(), targetY = destination(), height = view.height();
+    const distance = Math.abs(targetY-start);
+    const maxDuration = 700;
+    const duration = Math.min(maxDuration,180+150*Math.log2(1+distance/Math.max(200,height*.7)));
     const arrive = () => {
       cancelChapterScroll();
       heading.focus({preventScroll:true});
       markChapter(heading);
-      if (!direct) history.replaceState(history.state,"","#"+encodeURIComponent(heading.id));
+      // Commit only completed jumps. At this point the browser would otherwise
+      // remember the end of the animation as the previous entry's scroll offset.
+      if (origin && localAnchor(location.hash) !== heading) {
+        remember(origin);
+        history.pushState({jaggerScroll:readingPoint(heading)},"","#"+encodeURIComponent(heading.id));
+      }
     };
-    if (direct || reducedMotion.matches || distance<=1) {
+    if (!origin || reducedMotion.matches || distance<=1) {
       view.scrollTo(destination());
       arrive();
       return;
@@ -671,15 +767,26 @@ function setupArticleLinks(panel) {
         arrive();
       }
     },options);
-    const startTime = performance.now();
+    // At the duration cap, traversing every screen of a typeset article can
+    // outrun the browser's offscreen layout. Animate half a screen at each end.
+    const travel = Math.sign(targetY-start)*height;
+    const revealLanding = duration===maxDuration && panel.hasAttribute("data-math")
+      ? prepareLanding(heading,targetY,travel,task.listeners.signal) : null;
     let previousEase = 0;
-    function advance(now) {
+    function advance() {
       if (chapterScroll !== task) return;
-      const t = Math.min(1,Math.max(0,(now-startTime)/duration));
+      // Count menu dismissal and layout against the same animation budget.
+      // A frame timestamp may already be stale on a slow, math-heavy page.
+      const t = Math.min(1,Math.max(0,(performance.now()-startTime)/duration));
       const eased = t*t*(3-2*t);
-      // Recalculate the remaining distance if a font, image or viewport has resized mid-flight.
-      const y = view.top(), target = destination();
-      view.scrollTo(t===1 ? target : y+(target-y)*(eased-previousEase)/(1-previousEase));
+      if (revealLanding) {
+        if (eased>=.5) revealLanding();
+        view.scrollTo(eased<.5 ? start+travel*eased : destination()-travel*(1-eased));
+      } else {
+        // Recalculate the remaining distance if a font, image or viewport has resized mid-flight.
+        const y = view.top(), target = destination();
+        view.scrollTo(t===1 ? target : y+(target-y)*(eased-previousEase)/(1-previousEase));
+      }
       if (t===1) {arrive();return}
       previousEase = eased;
       task.frame = requestAnimationFrame(advance);
@@ -688,23 +795,26 @@ function setupArticleLinks(panel) {
   }
   root.addEventListener("click",event=>{
     if (event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link=event.target.closest(".mobile-toc a[href],.toc a[href],.prose a[href],.symbol-results a[href]");
+    const link=event.target.closest(".mobile-toc a[href],.toc a[href],.prose a[href],.symbol-results a[href],.skip-content");
     if (!link || link.hasAttribute("download") || (link.target && link.target!=="_self")) return;
     const url=new URL(link.href);
     if (url.origin!==location.origin || url.pathname!==location.pathname || url.search!==location.search) return;
     const heading=localAnchor(url.hash);
     if (!heading?.hasAttribute("data-chapter")) {
-      if (heading && panel.contains(heading)) {
-        cancelChapterScroll();
-        root.readingPosition.select(null);
-      }
+      cancelChapterScroll();
+      root.readingPosition.select(null);
+      followedAnchor = heading;
+      if (heading && heading === localAnchor(location.hash)) {
+        followedAnchor = null;
+        if (panel.contains(heading)) { event.preventDefault(); alignHash(); }
+      } else if (heading) remember(readingPoint(link));
       return;
     }
     event.preventDefault();
     link.closest("dialog")?.close();
     const details=link.closest("details");
     if (details) details.open=false;
-    goToChapter(heading);
+    goToChapter(heading,readingPoint(link),event.timeStamp);
   });
 
   const sourceTip = root.querySelector("#jg-source-tip");
@@ -829,7 +939,7 @@ function setupArticleLinks(panel) {
   function alignHash() {
     const target=localAnchor(location.hash);
     if (!target || !panel.contains(target)) return;
-    if (target.hasAttribute("data-chapter")) goToChapter(target,true);
+    if (target.hasAttribute("data-chapter")) goToChapter(target);
     else if (target.matches(".code-frame,pre,.equation,.bibliography li,.bib-ref")) {
       root.readingPosition.select(null);
       root.prepareMasthead(pageTop(target)-passageInset(target));
@@ -837,8 +947,64 @@ function setupArticleLinks(panel) {
       root.readingPosition.pin(target);
     }
   }
-  window.addEventListener("hashchange",alignHash);
-  if (performance.getEntriesByType("navigation")[0]?.type!=="back_forward") requestAnimationFrame(alignHash);
+  // Native links also fire popstate. Only real link activations should pin an
+  // anchor. History traversal must release old pins before the next remeasure.
+  let restoreFrame = 0;
+  function restorePoint(point) {
+    const anchor = point?.id && document.getElementById(point.id);
+    if (Number.isFinite(point?.y)) {
+      navigationViewport.scrollTo(anchor ? pageTop(anchor)-point.top : point.y);
+      if (anchor && point.top>=0 && point.top<navigationViewport.height()) anchor.focus({preventScroll:true});
+    }
+    root.resetMasthead();
+    if (anchor && point.aligned && anchor === localAnchor(location.hash)) {
+      root.readingPosition.select(anchor);
+      root.readingPosition.pin(anchor);
+    } else if (anchor) {
+      root.readingPosition.pin(anchor,point.top);
+    }
+  }
+  window.addEventListener("popstate",event=>{
+    cancelAnimationFrame(restoreFrame);
+    restoreFrame = 0;
+    cancelChapterScroll();
+    root.readingPosition.select(null);
+    clearTimeout(timer);
+    root.querySelector(".highlighted")?.classList.remove("highlighted");
+    if (activeSource) clearSource();
+    // Back can arrive before a previous native link's queued hashchange.
+    if (followedAnchor && followedAnchor === localAnchor(location.hash)) return;
+    followedAnchor = null;
+    const point = event.state?.jaggerScroll;
+    restoreFrame = requestAnimationFrame(()=>{
+      restoreFrame = 0;
+      // Some browsers focus the old URL fragment after popstate, even if
+      // the reader had scrolled many chapters away before following a link.
+      restorePoint(point);
+    });
+  });
+  window.addEventListener("hashchange",()=>{
+    if (followedAnchor && followedAnchor === localAnchor(location.hash)) alignHash();
+    followedAnchor = null;
+  });
+  // When the browser rebuilds a long article instead of restoring it from
+  // bfcache, offscreen blocks start at their estimated heights again.
+  if (panel.hasAttribute("data-math")) {
+    window.addEventListener("pagehide",()=>remember(readingPoint(root.readingPosition.pinned)));
+  }
+  const navigation = performance.getEntriesByType("navigation")[0]?.type;
+  if ((navigation==="back_forward" || navigation==="reload") && history.state?.jaggerScroll) {
+    restoreFrame = requestAnimationFrame(()=>{
+      restoreFrame = 0;
+      restorePoint(history.state?.jaggerScroll);
+    });
+  } else if (navigation!=="back_forward") {
+    restoreFrame = requestAnimationFrame(()=>{
+      restoreFrame = 0;
+      alignHash();
+      if (location.hash) root.resetMasthead();
+    });
+  }
 }
 
 function localAnchor(hash) {
@@ -882,7 +1048,8 @@ function setupTheme() {
   try {choice=localStorage.getItem("jagger-appearance")} catch {}
   function render() {
     const dark=choice==="dark" || (choice!=="light" && system.matches);
-    document.documentElement.style.colorScheme=root.style.colorScheme=dark ? "dark" : "light";
+    // The default light/dark preference is already handled by :root.
+    document.documentElement.style.colorScheme=choice==="dark" || choice==="light" ? choice : "";
     appearance.setAttribute("aria-pressed",String(dark));
   }
   appearance.addEventListener("click",()=>{
@@ -899,9 +1066,10 @@ function setupTheme() {
     if (event.key==="jagger-appearance") {choice=event.newValue;render()}
   });
   render();
+  appearance.disabled=false;
 }
 const panel=root.querySelector("[data-screen]");
-if (panel?.dataset.screen==="home") {
+if (root.dataset.page==="home") {
   resolveHomeBookmark();
   window.addEventListener("hashchange",resolveHomeBookmark);
 }
@@ -914,10 +1082,11 @@ if (panel) {
     setupArticleLinks(panel);
     setupCodeCopy();
     if (panel.hasAttribute("data-math") || panel.dataset.glossary) {
-      import("./technical.js").then(({setupTechnicalArticle})=>setupTechnicalArticle(panel));
+      import("./technical.js").then(({setupTechnicalArticle})=>setupTechnicalArticle(panel))
+        .catch(error=>console.warn("图解和符号查询未能加载，仍可阅读正文和附录。",error));
     }
   }
   viewport.suspendReveal = setupScrollReveal(panel,viewport);
 }
 root.resetMasthead();
-window.addEventListener("pageshow",()=>root.resetMasthead());
+window.addEventListener("pageshow",event=>{if (event.persisted) root.resetMasthead()});
