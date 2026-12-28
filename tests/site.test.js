@@ -6,6 +6,7 @@ import {chromium} from 'playwright';
 
 const records = JSON.parse(readFileSync('dist/search-index.json', 'utf8'));
 const mla = records.find(article => article.slug === 'mla');
+const blocks = records.find(article => article.slug === 'demo-kv-blocks');
 const mount = (process.env.SITE_BASE || '/').replace(/\/?$/, '/');
 let browser, server;
 before(async () => {
@@ -32,11 +33,22 @@ async function open(t, path, options = {}) {
 
 test('全文包含公式和代码，不包含复制按钮', () => {
   if (mla) assert.ok(mla.corpus.includes('1280-n'));
-  const example = records.find(article => article.slug === 'demo-kv-blocks');
-  if (example) {
-    assert.ok(example.corpus.includes('locate(position)'));
-    assert.ok(!example.corpus.includes('复制代码'));
+  if (blocks) {
+    assert.ok(blocks.corpus.includes('locate(position)'));
+    assert.ok(!blocks.corpus.includes('复制代码'));
   }
+});
+
+test('带代码的文章仍可复制完整代码', {skip: !blocks}, async t => {
+  const page = await open(t, blocks.url);
+  const frame = page.locator('.code-frame').first();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => { window.copied = text; }}});
+  });
+  const button = frame.locator('[data-copy-code]');
+  await button.click();
+  assert.equal(await button.textContent(), '已复制');
+  assert.equal(await page.evaluate(() => window.copied), await frame.locator('pre').textContent());
 });
 
 test('异常索引可以重试，恢复后显示真实搜索结果', async t => {
@@ -69,8 +81,13 @@ test('没有 JavaScript 时保留文章入口并隐藏未启用的操作', async
   assert.equal(await page.locator('.nav-tools button:visible,.catalog-tools:visible').count(), 0);
 });
 
-test('脚本不可用时页头不遮挡文献回链指向的正文引用', {skip: !mla}, async t => {
+test('脚本不可用时仍能直接定位文献并往返正文引用', {skip: !mla}, async t => {
   const page = await open(t, mla.url + '#ref-12', {javaScriptEnabled: false});
+  assert.ok(await page.locator('.prose .katex').evaluateAll(formulas => formulas.length > 0 &&
+    formulas.every(el => el.querySelector('math annotation')?.textContent && el.querySelector('.katex-html'))));
+  // Check the entry before clicking. Playwright would scroll a misplaced link into view.
+  const entry = await page.locator('#ref-12').boundingBox();
+  assert.ok(entry && entry.y >= 0 && entry.y < page.viewportSize().height);
   const back = page.locator('#ref-12 .bib-return').first();
   const target = await back.getAttribute('href');
   await back.click();
@@ -120,7 +137,12 @@ test('子目录的前进和后退定位到正文标题', {skip: !mla}, async t =
   const atHeading = id => page.waitForFunction(id => {
     const heading = document.getElementById(id);
     const y = heading.getBoundingClientRect().top;
+    const matches = selector => {
+      const links = document.querySelectorAll(selector + ' [aria-current="location"]');
+      return links.length === 1 && links[0].dataset.jump === id;
+    };
     return location.hash === '#' + id && heading.hasAttribute('data-reading-current') &&
+      matches('.toc') && matches('.mobile-toc') &&
       y >= document.querySelector('.reading-rail').getBoundingClientRect().bottom && y < innerHeight / 2;
   }, id);
   await atHeading('mla-3-1');
@@ -131,6 +153,21 @@ test('子目录的前进和后退定位到正文标题', {skip: !mla}, async t =
   await atHeading('mla-3-1');
   await page.goForward();
   await atHeading('mla-3-5');
+});
+
+test('触屏目录标题换行或切换到宽屏后，章节落点跟随实际工具栏高度', {skip: !mla}, async t => {
+  const page = await open(t, mla.url + '#mla-9', {hasTouch: true, viewport: {width: 320, height: 844}});
+  for (const width of [320, 1440, 390]) {
+    await page.setViewportSize({width, height: 844});
+    await page.waitForFunction(() => {
+      const heading = document.getElementById('mla-9');
+      const top = heading.getBoundingClientRect().top;
+      const edge = Math.max(...['.reading-rail', '.reading-progress'].map(selector =>
+        document.querySelector(selector).getBoundingClientRect().bottom));
+      return heading.hasAttribute('data-reading-current') && top >= edge && top - edge <= 24 &&
+        Math.abs(top - parseFloat(getComputedStyle(heading).scrollMarginTop)) <= 1;
+    });
+  }
 });
 
 test('按 Escape 打断目录远跳不会提交历史记录或残留临时排版状态', {skip: !mla}, async t => {

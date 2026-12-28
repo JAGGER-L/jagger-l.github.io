@@ -26,9 +26,10 @@
   #jagger-prototype [data-math] .prose > .md-figure > figcaption {
     content-visibility:auto;contain-intrinsic-block-size:auto clamp(1lh,4lh - 10vw,3lh)
   }
-  /* Lay out the opening text and the area around a jump target early.
-     Keep the same layout and paint boundaries as content-visibility:auto. */
-  #jagger-prototype [data-math] .prose > p:nth-child(-n+3),
+  /* Use the real height of the opening paragraphs. On a short screen
+     low estimates can trigger layout of a table that ends up offscreen.
+     Preserve the same containment when preparing a jump target. */
+  #jagger-prototype [data-math] .prose > p:nth-child(-n+6),
   #jagger-prototype [data-math] .prose > [data-jump-ready],
   #jagger-prototype [data-math] .prose > [data-jump-ready] > figcaption {
     content-visibility:visible;contain:layout style paint
@@ -52,6 +53,19 @@
   /* The header is out of flow and each symbol occupies three grid rows. */
   #jagger-prototype [data-math] .prose > .symbol-table {
     contain-intrinsic-block-size:auto calc((var(--rows) - 1) * 7.5em)
+  }
+  /* The approach can show either end of a table. Only the mobile grid
+     rows can be sized independently of the other rows. */
+  #jagger-prototype [data-math] .prose > .symbol-table[data-jump-ready] tbody tr:nth-child(n+7):nth-last-child(n+7) {
+    content-visibility:auto;contain-intrinsic-block-size:auto 6.45em
+  }
+  /* Long entries wrap over many lines on phones. Keep the list markers
+     in the paint area, and restore normal flow for native anchors. */
+  @supports (overflow-clip-margin:3em) {
+    #jagger-prototype [data-math] .prose > .bibliography[data-jump-ready] > li:nth-child(n+7) {
+      content-visibility:auto;contain-intrinsic-block-size:auto clamp(4.3em,14em - 22vw,10em);
+      overflow-clip-margin:3em
+    }
   }
 }
 #jagger-prototype [data-math] .prose [data-chapter-tier=main] {

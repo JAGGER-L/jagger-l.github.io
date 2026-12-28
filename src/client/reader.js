@@ -36,7 +36,7 @@ function setupScrollReveal(panel,view) {
   edge.setAttribute("aria-hidden","true");
   root.append(edge);
 
-  let previousY = Math.max(0,view.top()), frame = 0, railHeight = 0, resumeAt = 0, release;
+  let previousY = 0, frame = 0, railHeight = 0, resumeAt = 0, release;
   function reset() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -51,10 +51,14 @@ function setupScrollReveal(panel,view) {
   function measure() {
     reset();
     // Anchor offsets are needed even when motion is disabled.
-    const spansText = rail && getComputedStyle(rail).getPropertyValue("--spans-reading-column").trim()==="1";
+    const railStyle = rail && getComputedStyle(rail);
+    const spansText = railStyle?.getPropertyValue("--spans-reading-column").trim()==="1";
     railHeight = spansText ? rail.getBoundingClientRect().height : 0;
     const box = column.getBoundingClientRect();
-    if (rail) panel.style.setProperty("--chapter-bar-height",railHeight+"px");
+    if (rail) {
+      if (railHeight > parseFloat(railStyle.minHeight)) column.style.setProperty("--chapter-bar-height",railHeight+"px");
+      else column.style.removeProperty("--chapter-bar-height");
+    }
     edge.style.left = box.left+"px";
     edge.style.width = box.width+"px";
   }
@@ -119,7 +123,8 @@ function setupReturningMasthead() {
     state = next;
     pivot = y;
     root.dataset.mast = next;
-    root.style.setProperty("--jg-mast-inset",(next==="returning" ? compact : dock)+"px");
+    if (next==="returning") root.style.setProperty("--jg-mast-inset",compact+"px");
+    else root.style.removeProperty("--jg-mast-inset");
     root.dispatchEvent(new Event("jg-masthead-change"));
   }
   function measure() {
@@ -159,6 +164,9 @@ function setupReturningMasthead() {
   root.mastheadInset = () => progress.hidden ? (state==="returning" ? compact : 0) :
     Math.max(dock,header.getBoundingClientRect().bottom-view.offset());
   root.resetMasthead = () => {
+    // An initial view at the top has no transition to suppress. Store its
+    // dimensions now so an immediate jump never uses an unmeasured header.
+    if (!compact && !location.hash && view.top()===0) return measure();
     header.setAttribute("data-positioning","");
     state=position()<=2 ? "top" : "away";
     measure();
@@ -409,7 +417,8 @@ function setupReadingPosition(panel) {
   const rail = panel.querySelector(".reading-rail");
   rail.before(marker);
   let reader = body.closest(".reader");
-  let links = [], summary = null, label = null, name = null;
+  const navs = [];
+  let summary = null, label = null, name = null;
   if (chapters.length > 1) {
     if (!reader || reader === body) {
       reader = document.createElement("div");
@@ -436,7 +445,7 @@ function setupReadingPosition(panel) {
       });
       nav.replaceChildren(...items);
       if (numbered) groupChapters(nav,items);
-      links.push(...items);
+      navs.push({nav,items});
     }
     summary = reader.querySelector(".mobile-toc summary");
     const disclosure = summary.parentElement;
@@ -455,7 +464,6 @@ function setupReadingPosition(panel) {
     reader.classList.remove("long");
     for (const shell of reader.querySelectorAll(":scope > .mobile-toc,:scope > .toc")) shell.remove();
   }
-  const navs = [...new Set(links.map(link => link.parentElement))];
   progress.hidden=false;
   let needsMeasure = true;
   let startY = 0, endY = 0, dockY = Infinity;
@@ -520,13 +528,14 @@ function setupReadingPosition(panel) {
     const prefix = docked && current && !numbered ? "当前章节" : "目录";
     if (label && label.textContent !== prefix) label.textContent = prefix;
     if (active === current) {
-      if (layoutChanged) navs.forEach(positionContentsMarker);
+      if (layoutChanged) for (const {nav} of navs) positionContentsMarker(nav);
       return;
     }
     const previous = active;
     active?.removeAttribute("data-reading-current"); active = current;
     current?.setAttribute("data-reading-current","");
-    let mainIndex = chapters.indexOf(current);
+    const index = chapters.indexOf(current);
+    let mainIndex = index;
     while (mainIndex >= 0 && chapters[mainIndex].dataset.chapterTier !== "main") mainIndex--;
     const main = chapters[mainIndex] || null;
     if (main !== activeMain) {
@@ -535,21 +544,20 @@ function setupReadingPosition(panel) {
       activeMain = main;
     }
     if (!summary) return;
-    for (const a of links) {
-      if (a.dataset.jump === current?.id) a.setAttribute("aria-current","location");
-      else a.removeAttribute("aria-current");
-    }
-    for (const nav of navs) {
+    const previousIndex = chapters.indexOf(previous);
+    for (const {nav,items} of navs) {
+      items[previousIndex]?.removeAttribute("aria-current");
+      items[index]?.setAttribute("aria-current","location");
       outlines.get(nav)?.(main?.id);
       positionContentsMarker(nav);
       keepContentsLinkInView(nav,!!previous);
     }
-    if (current && !numbered) label.dataset.sectionNumber = String(chapters.indexOf(current)+1).padStart(2,"0");
+    if (current && !numbered) label.dataset.sectionNumber = String(index+1).padStart(2,"0");
     else delete label.dataset.sectionNumber;
     name.textContent = current ? chapterTitle(current) : "";
     nameMotion?.cancel();
     if (docked && current && previous && motion.matches && name.animate) {
-      const shift = chapters.indexOf(current)>chapters.indexOf(previous) ? 7 : -7;
+      const shift = index>previousIndex ? 7 : -7;
       nameMotion = name.animate([{opacity:.3,transform:"translateY("+shift+"px)"},{opacity:1,transform:"none"}],
         {id:"jg-toc-current",duration:300,easing:"cubic-bezier(.19,.77,.26,1)"});
     }
@@ -611,7 +619,7 @@ function setupReadingPosition(panel) {
   root.addEventListener("jg-masthead-change",()=>pinned ? remeasure() : schedule());
   window.addEventListener("resize",remeasure);
   const sizes = new ResizeObserver(remeasure);
-  for (const el of [progress,...panel.querySelectorAll(".read-header,.mobile-toc")]) sizes.observe(el);
+  for (const el of [progress,panel.querySelector(".read-header"),summary?.parentElement]) if (el) sizes.observe(el);
   if (panel.hasAttribute("data-math") && "oncontentvisibilityautostatechange" in body) {
     // WebKit can lay out deferred blocks in two passes in the same frame.
     // Observe their visibility instead of the changing height of their ancestors.
@@ -690,15 +698,22 @@ function setupArticleLinks(panel) {
     const padding = height*.35;
     const top = Math.min(target,approach)-padding;
     const bottom = Math.max(target,approach)+height+padding;
-    const above = [], below = [];
+    const above = [], start = [], rest = [];
     for (let el=heading.previousElementSibling; el && pageTop(el)+el.offsetHeight>top; el=el.previousElementSibling) {
       above.push(el);
     }
-    for (let el=heading; el && pageTop(el)<bottom; el=el.nextElementSibling) below.push(el);
+    for (let el=heading; el; el=el.nextElementSibling) {
+      const y = pageTop(el);
+      if (y>=bottom) break;
+      (y<target+height/2 ? start : rest).push(el);
+    }
 
-    // Let the masthead and reading progress read their geometry before these
-    // writes. Prepare one side per frame, after the menu has closed.
-    const pending = [above,below];
+    // The first view straddles the heading. Prepare its two halves before
+    // the trailing content, after the masthead and progress reads each frame.
+    // Above the mobile grid breakpoint a table must be laid out as a unit.
+    // If two large blocks fill the view, give the approach the first frame.
+    const approachFirst = !rest.length && !matchMedia("(max-width:720px)").matches;
+    const pending = (approachFirst ? [above,start] : [start,above,rest]).filter(group=>group.length);
     function reveal(count) {
       if (signal.aborted || !pending.length) return;
       for (const group of pending.splice(0,count)) {
@@ -709,10 +724,14 @@ function setupArticleLinks(panel) {
       if (pending.length) requestAnimationFrame(()=>reveal(1));
     },{signal,passive:true});
     signal.addEventListener("abort",()=>{
-      for (const el of [...above,...below]) el.removeAttribute("data-jump-ready");
+      for (const el of [...above,...start,...rest]) el.removeAttribute("data-jump-ready");
     });
-    // A busy frame can reach the midpoint before both scroll events fire.
-    return () => reveal(2);
+    // On a busy frame the midpoint can arrive before both halves are ready.
+    // Leave trailing blocks to the queued scroll frame to avoid forcing
+    // their layout when we read the heading's position.
+    return () => {
+      if (pending[0]!==rest) reveal(pending.length);
+    };
   }
   function goToChapter(heading,origin,startTime) {
     if (!heading) return;
@@ -885,18 +904,16 @@ function setupArticleLinks(panel) {
     frame.classList.add("source-located");
     ringTimer = setTimeout(() => frame.classList.remove("source-located"),1600);
   }
-  {
-    const story=panel;
-    const targets = new Map(Array.from(story.querySelectorAll(".prose [id]"),node => [node.id,node]));
-    for (const ref of story.querySelectorAll(".prose a[href]")) {
+  // Articles without code can skip scanning every link and copy control.
+  if (panel.querySelector("pre")) {
+    setupCodeCopy();
+    for (const ref of panel.querySelectorAll(".prose a[href]")) {
       if (ref.hasAttribute("download") || (ref.target && ref.target !== "_self")) continue;
       let url;
       try { url = new URL(ref.getAttribute("href"),document.baseURI); } catch { continue; }
       if (!url.hash || url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search) continue;
-      let id;
-      try { id = decodeURIComponent(url.hash.slice(1)); } catch { continue; }
-      const target = targets.get(id);
-      if (!target) continue;
+      const target = localAnchor(url.hash);
+      if (!target || !panel.contains(target)) continue;
       const frame = target.closest(".code-frame") || target.closest("pre");
       const pre = frame?.matches("pre") ? frame : frame?.querySelector("pre");
       if (!pre || !frame.closest(".prose") || frame.contains(ref)) continue;
@@ -910,32 +927,32 @@ function setupArticleLinks(panel) {
         event.preventDefault(); locateSource(ref,frame);
       });
     }
+    sourceTip.addEventListener("pointerenter",() => clearTimeout(tipTimer));
+    sourceTip.addEventListener("pointerleave",delayHideTip);
+    window.addEventListener("scroll",() => {
+      if (!previewRef) return;
+      const box = previewRef.getBoundingClientRect(), top = navigationViewport.offset();
+      if (document.activeElement===previewRef && box.bottom>top && box.top<top+navigationViewport.height()) positionTip();
+      else hideTip();
+    },{passive:true,capture:true});
+    window.addEventListener("resize",hideTip);
+    document.addEventListener("keydown",event => { if (event.key==="Escape") hideTip(); });
+    sourceReturn.addEventListener("click",() => {
+      if (!activeSource) return;
+      const {ref,scroll} = activeSource, view = navigationViewport;
+      root.readingPosition.pin(null);
+      clearSource();
+      root.prepareMasthead(scroll);
+      view.scrollTo(scroll);
+      ref.focus({preventScroll:true});
+      const box = ref.getBoundingClientRect(), origin = view.offset(), bottom = origin+view.height();
+      const dock = ref.closest("[data-screen]")?.querySelector(".mobile-toc[data-docked]");
+      const top = origin+root.mastheadInset()+(dock?.offsetHeight || 0);
+      if (box.top < top) view.scrollTo(view.top()+box.top-top);
+      else if (box.bottom > bottom) view.scrollTo(view.top()+box.bottom-bottom);
+      hideTip();
+    });
   }
-  sourceTip.addEventListener("pointerenter",() => clearTimeout(tipTimer));
-  sourceTip.addEventListener("pointerleave",delayHideTip);
-  window.addEventListener("scroll",() => {
-    if (!previewRef) return;
-    const box = previewRef.getBoundingClientRect(), top = navigationViewport.offset();
-    if (document.activeElement===previewRef && box.bottom>top && box.top<top+navigationViewport.height()) positionTip();
-    else hideTip();
-  },{passive:true,capture:true});
-  window.addEventListener("resize",hideTip);
-  document.addEventListener("keydown",event => { if (event.key==="Escape") hideTip(); });
-  sourceReturn.addEventListener("click",() => {
-    if (!activeSource) return;
-    const {ref,scroll} = activeSource, view = navigationViewport;
-    root.readingPosition.pin(null);
-    clearSource();
-    root.prepareMasthead(scroll);
-    view.scrollTo(scroll);
-    ref.focus({preventScroll:true});
-    const box = ref.getBoundingClientRect(), origin = view.offset(), bottom = origin+view.height();
-    const dock = ref.closest("[data-screen]")?.querySelector(".mobile-toc[data-docked]");
-    const top = origin+root.mastheadInset()+(dock?.offsetHeight || 0);
-    if (box.top < top) view.scrollTo(view.top()+box.top-top);
-    else if (box.bottom > bottom) view.scrollTo(view.top()+box.bottom-bottom);
-    hideTip();
-  });
   function alignHash() {
     const target=localAnchor(location.hash);
     if (!target || !panel.contains(target)) return;
@@ -1080,7 +1097,6 @@ if (panel) {
   if (panel.hasAttribute("data-date")) {
     setupReadingPosition(panel);
     setupArticleLinks(panel);
-    setupCodeCopy();
     if (panel.hasAttribute("data-math") || panel.dataset.glossary) {
       import("./technical.js").then(({setupTechnicalArticle})=>setupTechnicalArticle(panel))
         .catch(error=>console.warn("图解和符号查询未能加载，仍可阅读正文和附录。",error));

@@ -269,17 +269,23 @@ button {cursor:pointer}
 }
 #jagger-prototype .reading-rail {
   position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:clamp(8px,2vw,16px);
-  min-height:50px;width:min(100%,var(--reading-measure));margin-inline:auto;
+  min-height:var(--jg-rail-min);width:min(100%,var(--reading-measure));margin-inline:auto;
   border-bottom:1px solid transparent;background:var(--paper);
 }
 #jagger-prototype .reading-rail[data-docked] {border-color:var(--line)}
 @media (scripting:none), print {#jagger-prototype .reading-rail:empty {display:none}}
-#jagger-prototype {--jg-progress-target:32px;--jg-rule-y:11px}
+#jagger-prototype {--jg-progress-target:32px;--jg-rule-y:11px;--jg-rail-min:50px}
 @media(pointer:coarse) {#jagger-prototype {--jg-progress-target:44px;--jg-rule-y:14px}}
 @media not (scripting:none) {
-  /* Keep the navigation row in place; reserve the progress track below it. */
+  /* Reserve the normal anchor offsets up front. Only a returning masthead
+     or a wrapped chapter title needs a measured override. */
+  #jagger-prototype[data-page="article"] {
+    --jg-progress-inset:calc(var(--jg-progress-target) + env(safe-area-inset-top,0px));
+    --jg-mast-inset:var(--jg-progress-inset)
+  }
+  #jagger-prototype .reader.long {--chapter-bar-height:var(--jg-rail-min)}
   #jagger-prototype[data-page="article"] .jg-head {
-    padding-bottom:calc(15px + var(--jg-progress-target) + env(safe-area-inset-top,0px));
+    padding-bottom:calc(15px + var(--jg-progress-inset));
     border-bottom:0;
   }
 }
@@ -365,7 +371,7 @@ button {cursor:pointer}
   #jagger-prototype .mobile-toc {transition:border-color 180ms var(--ease)}
 }
 @container article-page (min-width:80rem) {
-  #jagger-prototype .reader.long {--chapter-clearance:20px}
+  #jagger-prototype .reader.long {--chapter-clearance:20px;--chapter-bar-height:0px}
   #jagger-prototype .reading-rail {display:none}
 }
 #jagger-prototype[data-local-scroll] {

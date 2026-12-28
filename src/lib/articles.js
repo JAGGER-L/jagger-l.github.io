@@ -175,6 +175,14 @@ function renderBlocks(record, assets) {
     heading.dataset.chapterTier = depth === 0 ? 'main' : depth === 1 ? 'sub' : 'minor';
     if (index === 0) heading.setAttribute('data-chapter-first', '');
     heading.setAttribute('tabindex', '-1');
+    // A long run of KaTeX spans can exhaust Blink's short parsing budgets.
+    // An inert script end tag lets it yield again at a chapter boundary.
+    // Keep it inside the heading so adjacent blocks and their margins stay intact.
+    if (article.math && index > 0 && depth === 0) {
+      const checkpoint = document.createElement('script');
+      checkpoint.type = 'text/plain';
+      heading.append(checkpoint);
+    }
   }
 
   article.hasOutline = headings.length > 1;
