@@ -2,16 +2,21 @@
 import Layout from '../../layouts/Site.astro';
 import Article from '../../components/Article.astro';
 import { getArticles } from '../../lib/articles.js';
-import 'katex/dist/katex.min.css';
-import '../../styles/technical.css';
+import articleStyles from '../../styles/technical.css?inline';
+import articleHref from '../../styles/technical.css?url';
 
 export async function getStaticPaths() {
   const articles = await getArticles();
   return articles.map(article => ({ params: { slug: article.slug }, props: { article } }));
 }
 const { article } = Astro.props;
+// Inline both sheets before parsing a long run of formula markup.
+const inlineStyles = article.math && article.hasOutline;
 ---
 <Layout page="article" title={article.title} description={article.summary || article.excerpt}
-  image={article.cover} date={article.date}>
+  image={article.cover} date={article.date} inlineStyles={inlineStyles}>
+  <Fragment slot="styles">
+    {inlineStyles ? <style is:inline set:html={articleStyles} /> : <link rel="stylesheet" href={articleHref} />}
+  </Fragment>
   <Article article={article} />
 </Layout>

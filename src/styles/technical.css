@@ -1,3 +1,4 @@
+@import "katex/dist/katex.min.css";
 /* Typeset articles keep their own chapter numbers and use the site's paper palette. */
 #jagger-prototype [data-screen][data-date][data-math] {
   --reading-measure:50rem;

@@ -81,6 +81,18 @@ test('没有 JavaScript 时保留文章入口并隐藏未启用的操作', async
   assert.equal(await page.locator('.nav-tools button:visible,.catalog-tools:visible').count(), 0);
 });
 
+test('数学长文无需等待外部样式就能排版，普通文章仍使用缓存样式表', {skip: !mla}, async t => {
+  const page = await open(t, mla.url, {javaScriptEnabled: false});
+  const sheets = page.locator('link[rel="stylesheet"]:not([media="print"])');
+  assert.equal(await sheets.count(), 0);
+  assert.match(await page.locator('.prose .katex').first().evaluate(el => getComputedStyle(el).fontFamily), /KaTeX_Main/);
+  assert.ok(await page.locator('#jagger-prototype').evaluate(el => getComputedStyle(el).getPropertyValue('--paper')));
+  if (blocks) {
+    await page.goto(new URL(blocks.url, page.url()).href);
+    assert.ok(await sheets.count() > 0);
+  }
+});
+
 test('脚本不可用时仍能直接定位文献并往返正文引用', {skip: !mla}, async t => {
   const page = await open(t, mla.url + '#ref-12', {javaScriptEnabled: false});
   assert.ok(await page.locator('.prose .katex').evaluateAll(formulas => formulas.length > 0 &&

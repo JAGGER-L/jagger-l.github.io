@@ -2,9 +2,11 @@
 import Search from '../components/Search.astro';
 import { sitePath } from '../lib/paths.js';
 import entryScript from '../client/entry.js?raw';
-import '../styles/site.css';
+import '../styles/reader.css';
+import siteStyles from '../styles/site.css?inline';
+import siteHref from '../styles/site.css?url';
 
-const { title, page, description = 'Jagger 的技术文章与笔记。', image = '', date } = Astro.props;
+const { title, page, description = 'Jagger 的技术文章与笔记。', image = '', date, inlineStyles = false } = Astro.props;
 const fullTitle = page === 'home' ? 'Jagger · 首页' : title + ' · Jagger';
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const navigation = [
@@ -32,6 +34,8 @@ const navigation = [
     {image && <meta property="og:image" content={new URL(image,canonical)} />}
     {date && <meta property="article:published_time" content={date} />}
     <script is:inline set:html={entryScript}></script>
+    <slot name="styles" />
+    {inlineStyles ? <style is:inline set:html={siteStyles} /> : <link rel="stylesheet" href={siteHref} />}
   </head>
   <body>
     <div id="jagger-prototype" data-standalone data-base={sitePath()} data-page={page} data-search-design="1">

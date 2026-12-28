@@ -1,5 +1,3 @@
-import "../styles/reader.css";
-
 const root = document.getElementById("jagger-prototype");
 const viewport = {
   top: () => window.scrollY,
