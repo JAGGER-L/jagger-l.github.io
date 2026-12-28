@@ -170,6 +170,24 @@ test('触屏目录标题换行或切换到宽屏后，章节落点跟随实际�
   }
 });
 
+test('直达附录后，分组加载和切换到宽屏都让当前章节留在侧栏可见区', {skip: !mla}, async t => {
+  const page = await open(t, mla.url + '#mla-d', {viewport: {width: 1440, height: 900}});
+  const currentInView = () => page.waitForFunction(() => {
+    const side = document.querySelector('.toc');
+    const current = side.querySelector('[aria-current="location"]');
+    if (current?.dataset.jump !== 'mla-d') return false;
+    const rect = current.getBoundingClientRect();
+    return rect.height > 0 && rect.top >= side.querySelector('.toc-title').getBoundingClientRect().bottom &&
+      rect.bottom <= side.getBoundingClientRect().bottom + 1 && document.activeElement.id === 'mla-d';
+  }, null, {timeout: 5000});
+  await page.locator('.toc .outline-part').first().waitFor();
+  await currentInView();
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('.mobile-toc summary').waitFor();
+  await page.setViewportSize({width: 1440, height: 670});
+  await currentInView();
+});
+
 test('按 Escape 打断目录远跳不会提交历史记录或残留临时排版状态', {skip: !mla}, async t => {
   const page = await open(t, mla.url, {reducedMotion: 'no-preference'});
   const length = await page.evaluate(() => history.length);

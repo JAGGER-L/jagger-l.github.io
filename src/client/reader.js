@@ -270,7 +270,7 @@ function setupReadingPosition(panel) {
       cursorFrame = requestAnimationFrame(followScroll);
     }
   }
-  function positionContentsMarker(nav) {
+  function positionContentsMarker(nav, realign = false) {
     const link = nav.querySelector('[aria-current="location"]');
     const disclosure = nav.closest("details");
     if (!link || link.hidden || (disclosure && !disclosure.open) || !nav.offsetWidth) {
@@ -280,6 +280,7 @@ function setupReadingPosition(panel) {
     const text = link.querySelector(".toc-link-text");
     nav.style.setProperty("--toc-position",(link.offsetTop + text.offsetTop + 4)+"px");
     nav.setAttribute("data-has-marker","");
+    if (realign && !nav.contains(document.activeElement)) keepContentsLinkInView(nav,false,link);
   }
   function keepContentsLinkInView(nav,animate,link=nav.querySelector('[aria-current="location"]')) {
     if (!link || link.hidden || nav.closest("details:not([open])")) return;
@@ -465,7 +466,7 @@ function setupReadingPosition(panel) {
     for (const shell of reader.querySelectorAll(":scope > .mobile-toc,:scope > .toc")) shell.remove();
   }
   progress.hidden=false;
-  let needsMeasure = true;
+  let needsMeasure = true, contentsChanged = false;
   let startY = 0, endY = 0, dockY = Infinity;
   let chapterTops = [];
   let selected = null;
@@ -478,6 +479,8 @@ function setupReadingPosition(panel) {
     queued = false;
     const viewport = root.readingViewport;
     const layoutChanged = needsMeasure;
+    const realign = contentsChanged;
+    contentsChanged = false;
     const masthead = root.mastheadInset();
     if (needsMeasure) {
       needsMeasure=false;
@@ -528,7 +531,7 @@ function setupReadingPosition(panel) {
     const prefix = docked && current && !numbered ? "当前章节" : "目录";
     if (label && label.textContent !== prefix) label.textContent = prefix;
     if (active === current) {
-      if (layoutChanged) for (const {nav} of navs) positionContentsMarker(nav);
+      if (layoutChanged) for (const {nav} of navs) positionContentsMarker(nav,realign);
       return;
     }
     const previous = active;
@@ -568,6 +571,12 @@ function setupReadingPosition(panel) {
   function remeasure() {
     needsMeasure = true;
     schedule();
+  }
+  // Late outline groups and breakpoint changes can move the active link.
+  // Ordinary article reflow must leave a manually scrolled outline alone.
+  function resizeContents() {
+    contentsChanged = true;
+    remeasure();
   }
   root.readingPosition = {
     get selection() {return selected},
@@ -615,9 +624,9 @@ function setupReadingPosition(panel) {
   });
   window.addEventListener("scroll",schedule,{passive:true});
   root.addEventListener("scroll",schedule,{passive:true});
-  root.addEventListener("jg-viewport-change",remeasure);
+  root.addEventListener("jg-viewport-change",resizeContents);
   root.addEventListener("jg-masthead-change",()=>pinned ? remeasure() : schedule());
-  window.addEventListener("resize",remeasure);
+  window.addEventListener("resize",resizeContents);
   const sizes = new ResizeObserver(remeasure);
   for (const el of [progress,panel.querySelector(".read-header"),summary?.parentElement]) if (el) sizes.observe(el);
   if (panel.hasAttribute("data-math") && "oncontentvisibilityautostatechange" in body) {
